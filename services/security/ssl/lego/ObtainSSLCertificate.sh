@@ -172,57 +172,7 @@ trap cleanup_dns_env EXIT INT TERM
 
 status "Generating new SSL certificate for the ${DNS_CHOICE} DNS service"
 
-case "${DNS_CHOICE}" in
-        cloudflare)
-                zone_name="$(printf '%s\n' "${WEBSITE_URL}" | /usr/bin/cut -d'.' -f2-)"
-                set +e
-                zone_id="$("${BUILD_HOME}/services/dns/GetZoneID.sh" "${zone_name}")"
-                set -e
-
-                if [ -z "${zone_id}" ]
-                then
-                        "${BUILD_HOME}/services/dns/CreateZone.sh" "${WEBSITE_URL}"
-                fi
-
-                case "${DNS_SECURITY_KEY}" in
-                        *:::*)
-                                cloudflare_dns_api_token="$(printf '%s\n' "${DNS_SECURITY_KEY}" | /usr/bin/awk -F':::' '{print $2}')"
-                                export CLOUDFLARE_DNS_API_TOKEN="${cloudflare_dns_api_token}"
-                                ;;
-                        *)
-                                export CF_API_EMAIL="${DNS_USERNAME}"
-                                export CF_API_KEY="${DNS_SECURITY_KEY}"
-                                ;;
-                esac
-                ;;
-        digitalocean)
-                export DO_AUTH_TOKEN="${DNS_SECURITY_KEY}"
-                export DO_POLLING_INTERVAL=30
-                export DO_PROPAGATION_TIMEOUT=600
-                ;;
-        exoscale)
-                export EXOSCALE_API_KEY="$(printf '%s\n' "${DNS_SECURITY_KEY}" | /usr/bin/awk -F':' '{print $1}')"
-                export EXOSCALE_API_SECRET="$(printf '%s\n' "${DNS_SECURITY_KEY}" | /usr/bin/awk -F':' '{print $2}')"
-                export EXOSCALE_POLLING_INTERVAL=30
-                export EXOSCALE_PROPAGATION_TIMEOUT=600
-                ;;
-        linode)
-                export LINODE_TOKEN="${DNS_SECURITY_KEY}"
-                export LINODE_POLLING_INTERVAL=30
-                export LINODE_PROPAGATION_TIMEOUT=600
-                export LINODE_HTTP_TIMEOUT=120
-                ;;
-        vultr)
-                export VULTR_API_KEY="${DNS_SECURITY_KEY}"
-                export VULTR_POLLING_INTERVAL=30
-                export VULTR_PROPAGATION_TIMEOUT=600
-                export LEGO_DISABLE_CNAME_SUPPORT=true
-                ;;
-        *)
-                /bin/echo "Error: Unsupported DNS_CHOICE '${DNS_CHOICE}'." >&2
-                exit 1
-                ;;
-esac
+. ${BUILD_HOME}/services/security/ssl/lego/${DNS_CHOICE}/LoadCredentials.sh
 
 issuer_cert="${lego_dir}/certificates/${WEBSITE_URL}.issuer.crt"
 issued="no"
