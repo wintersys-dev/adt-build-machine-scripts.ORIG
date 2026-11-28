@@ -8,8 +8,8 @@ Monday
 
 cloudflare letsencrypt and lego
 cloudflare zerossl and lego
-cloudflare letsencrypt and acme.sh
-cloudflare zerossl and acme.sh
+cloudflare letsencrypt and acme.sh passed
+cloudflare zerossl and acme.sh passed
 
 
 linode letsencrypt and lego
