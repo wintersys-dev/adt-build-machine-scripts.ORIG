@@ -70,27 +70,22 @@ then
         exit 1
 fi
 
-var_helper="${BUILD_HOME}/helpers/services/GetVariableValue.sh"
-log_helper="${BUILD_HOME}/helpers/services/LogStatusMessages.sh"
-
-if [ ! -x "${var_helper}" ]
-then
-        /bin/echo "Error: GetVariableValue.sh missing or not executable at ${var_helper}" >&2
-        exit 1
-fi
-
 status()
 {
-        if [ -x "${log_helper}" ]
-        then
-                "${log_helper}" "${1}"
-        else
-                /bin/echo "${1}"
-        fi
+        ${BUILD_HOME}/helpers/services/LogStatusMessages.sh "${1}"
 }
 
 website_url="${1}"
 auth="${2}"
+
+
+var_helper="${BUILD_HOME}/helpers/services/GetVariableValue.sh"
+
+if [ ! -x "${var_helper}" ]
+then
+        status "Error: GetVariableValue.sh missing or not executable at ${var_helper}" 
+        exit 1
+fi
 
 set +e
 BUILDOS="$("${var_helper}" 'BUILDOS')"
@@ -172,7 +167,30 @@ trap cleanup_dns_env EXIT INT TERM
 
 status "Generating new SSL certificate for the ${DNS_CHOICE} DNS service"
 
-. ${BUILD_HOME}/services/security/ssl/lego/${DNS_CHOICE}/LoadCredentials.sh
+credentials_script="${BUILD_HOME}/services/security/ssl/lego/${DNS_CHOICE}/LoadCredentials.sh"
+
+if [ ! -f "${credentials_script}" ]
+then
+        status "Error: DNS credentials script not found at ${credentials_script}"
+        exit 1
+fi
+
+if [ ! -x "${credentials_script}" ]
+then
+        status "Error: DNS credentials script at ${credentials_script} is not executable." 
+        exit 1
+fi
+
+set +e
+. ${credentials_script}
+exit_code="$?"
+set -e
+
+if [ "${exit_code}" -ne 0 ]
+then
+        status "Error: ${credentials_script} exited with error code ${exit_code}." 
+        exit 1
+fi
 
 issuer_cert="${lego_dir}/certificates/${WEBSITE_URL}.issuer.crt"
 issued="no"
