@@ -13,7 +13,7 @@ cloudflare zerossl and acme.sh passed
 
 
 linode letsencrypt and lego
-linode zerossl and lego
+linode zerossl and lego passed
 linode letsencrypt and acme.sh
 linode zerossl and acme.sh
 
