@@ -401,7 +401,8 @@ EMAILUTIL:sendemail
 TEXTBROWSER:elinks
 #---------------------------------------------SSL CERT CLIENT-----------------------------------------------------------------------
 #SSLCERTCLIENT:acme:github.com
-SSLCERTCLIENT:lego:snap
+SSLCERTCLIENT:lego:binary
+#SSLCERTCLIENT:lego:snap
 #---------------------------------------------GIT BRANCH OF INFRASTRUCTURE REPOS-----------------------------------------------------
 GITBRANCH:main
 #---------------------------------------------VIRUS SCANNER------------------------------------------------------------------------
