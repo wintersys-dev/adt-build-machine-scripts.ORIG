@@ -4,11 +4,6 @@ git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
 security  (test acme ssl certs issuance linode and cloudflare and test letsencrypt cerificate issuance linode and cloudflare).
 
 
-refactor init script to do with SSL and then need to test 
-
-put acme/ObtainSSLCertificate.sh into subscript directories based on DNS choice rather than having a big if statement
-same thing with lego/ObtainSSLCertificate.sh
-
 Monday
 
 cloudflare letsencrypt and lego
