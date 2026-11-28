@@ -192,7 +192,7 @@ issue_with_failover()
         fi
 }
 
-issue_script="${BUILD_HOME}/services/security/ssl/lego/${DNS_CHOICE}/ApplyOverrideAndIssue.sh"
+issue_script="${BUILD_HOME}/services/security/ssl/acme/${DNS_CHOICE}/ApplyOverrideAndIssue.sh"
 
 if [ ! -f "${issue_script}" ]
 then
