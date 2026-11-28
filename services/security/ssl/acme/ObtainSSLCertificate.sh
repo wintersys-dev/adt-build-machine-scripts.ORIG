@@ -71,10 +71,16 @@ then
         exit 1
 fi
 
+status()
+{
+        ${BUILD_HOME}/helpers/services/LogStatusMessages.sh "${1}"
+}
+
 var_helper="${BUILD_HOME}/helpers/services/GetVariableValue.sh"
+
 if [ ! -x "${var_helper}" ]
 then
-        /bin/echo "Error: GetVariableValue.sh missing or not executable at ${var_helper}" >&2
+        status "Error: GetVariableValue.sh missing or not executable at ${var_helper}"
         exit 1
 fi
 
@@ -108,7 +114,7 @@ set -e
 
 if [ -z "${WEBSITE_URL}" ] || [ -z "${DNS_CHOICE}" ] || [ -z "${BUILDOS}" ]
 then
-        /bin/echo "Error: Missing required SSL/DNS configuration values (WEBSITE_URL, DNS_CHOICE, or BUILDOS)." >&2
+        status "Error: Missing required SSL/DNS configuration values (WEBSITE_URL, DNS_CHOICE, or BUILDOS)."
         exit 1
 fi
 
@@ -127,7 +133,7 @@ fi
 
 if [ -z "${SYSTEM_FROM_EMAIL_ADDRESS}" ]
 then
-        /bin/echo "Error: Neither SYSTEM_FROM_EMAIL_ADDRESS nor DNS_USERNAME is set for ACME account registration." >&2
+        status "Error: Neither SYSTEM_FROM_EMAIL_ADDRESS nor DNS_USERNAME is set for ACME account registration."
         exit 1
 fi
 
@@ -144,15 +150,15 @@ fi
 
 if [ ! -x "${acme_bin}" ]
 then
-        /bin/echo "Error: acme.sh binary not found or not executable at ${acme_bin}" >&2
+        status "Error: acme.sh binary not found or not executable at ${acme_bin}"
         exit 1
 fi
 
 if "${acme_bin}" --update-account -m "${SYSTEM_FROM_EMAIL_ADDRESS}" --server ${server} --home "${acme_home}"
 then
-        /bin/echo "Successfully updated ACME account."
+        status "Successfully updated ACME account."
 else
-        /bin/echo "Failed to update an existing ACME account registering a new account."
+        status "Failed to update an existing ACME account registering a new account."
         "${acme_bin}" --register-account -m "${SYSTEM_FROM_EMAIL_ADDRESS}" --server zerossl --home "${acme_home}"
 fi
 
@@ -181,11 +187,10 @@ issue_with_failover()
 
         if [ "${issue_exit}" -ne 0 ]
         then
-                /bin/echo "Warning: Primary CA (${server}) failed for ${WEBSITE_URL}; retrying with backup CA (${backup_server})..." >&2
+                status "Warning: Primary CA (${server}) failed for ${WEBSITE_URL}; retrying with backup CA (${backup_server})..."
                 "${acme_bin}" --issue --dns "${dns_plugin}" -d "${WEBSITE_URL}" --server "${backup_server}" ${staging_flag} --standalone --force --always-force-new-domain-key
         fi
 }
-
 
 issue_script="${BUILD_HOME}/services/security/ssl/lego/${DNS_CHOICE}/ApplyOverrideAndIssue.sh"
 
