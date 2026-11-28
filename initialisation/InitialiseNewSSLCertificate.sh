@@ -146,41 +146,23 @@ then
 
         if ( [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] )
         then
-                if ( [ "${SSL_GENERATION_SERVICE}" = "LETSENCRYPT" ] )
+			if ( [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] )
+        	then
+                if ( [ "`/bin/grep "^SSLCERTCLIENT:lego" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
                 then
-                        if ( [ "`/bin/grep "^SSLCERTCLIENT:lego" ${BUILD_HOME}/configuration/software.dat`" = "" ] )
-                        then
-                                if ( [ "`/bin/grep "^SSLCERTCLIENT:" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
-                                then
-                                        /bin/sed -i 's/SSLCERTCLIENT:.*/SSLCERTCLIENT:lego:binary/g' ${BUILD_HOME}/configuration/software.dat
-                                else
-                                        /bin/echo "SSLCERTCLIENT:lego:binary" >> ${BUILD_HOME}/configuration/software.dat
-                                fi
-                        fi
-
-                        ${BUILD_HOME}/services/security/ssl/lego/ProvisionAndArrangeSSLCertificate.sh "${WEBSITE_URL}" "${auth}"
-                fi
-
-                if ( [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ] )
+                        ssl_tool="lego"
+                elif ( [ "`/bin/grep "^SSLCERTCLIENT:acme" ${BUILD_HOME}/configuration/software.dat`" = "" ] )
                 then
-                        if ( [ "`/bin/grep "^SSLCERTCLIENT:acme" ${BUILD_HOME}/configuration/software.dat`" = "" ] )
-                        then
-                                if ( [ "`/bin/grep "^SSLCERTCLIENT:" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
-                                then
-                                        /bin/sed -i 's/SSLCERTCLIENT:.*/SSLCERTCLIENT:acme:github.com/g' ${BUILD_HOME}/configuration/software.dat
-                                else
-                                        /bin/echo "SSLCERTCLIENT:acme:github.com" >> ${BUILD_HOME}/configuration/software.dat
-                                fi
-                        fi
-
-                        ${BUILD_HOME}/services/security/ssl/acme/ProvisionAndArrangeSSLCertificate.sh "${WEBSITE_URL}" "${auth}"
-                        /bin/cat ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/fullchain.pem >> ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/privkey.pem
+                        ssl_tool="acme"
                 fi
+                
+                ${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh "${WEBSITE_URL}" "${auth}"
+                /bin/cat ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/fullchain.pem >> ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/privkey.pem
+        fi
 
-                if ( [ "${SSL_GENERATION_METHOD}" = "MANUAL" ] )
-                then
-                        ${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh ${WEBSITE_URL} ${auth}
-                fi
+        if ( [ "${SSL_GENERATION_METHOD}" = "MANUAL" ] )
+        then
+        	${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh ${WEBSITE_URL} ${auth}
         fi
 
         if ( [ ! -f ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/verify ] )
