@@ -5,6 +5,7 @@ security  (test acme ssl certs issuance linode and cloudflare and test letsencry
 result - cloudflare with letsencrypt and lego works (need to get rid of installing lego using snap)
 need to get letsencrypt working under acme.sh on cloudflare and linode
 need to get zerossl working under lego on cloudflare and linode
+what about cloudflare when the DNS_SECURITY key has ::: in it
 maybe have first init webserver email out a message if the ssl certificate is close to expiring in case the build machine is offline
 
 server
