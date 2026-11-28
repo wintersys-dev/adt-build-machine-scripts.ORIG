@@ -1,4 +1,4 @@
-tomorrow and monday
+tomorrow 
 git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
 security  (test acme ssl certs issuance linode and cloudflare and test letsencrypt cerificate issuance linode and cloudflare).
 
@@ -7,12 +7,16 @@ result - cloudflare with zerossl and acme.sh works
 
 need to test linode with letsencrypt and zerossl
 
+Monday
+
 put acme/ObtainSSLCertificate.sh into subscript directories based on DNS choice rather than having a big if statement
 same thing with lego/ObtainSSLCertificate.sh
 
+Tuesday
 
 need to get letsencrypt working under acme.sh on cloudflare and linode
 need to get zerossl working under lego on cloudflare and linode
+Need to test certificate renewal and make sure it is solid - what about if build machine server is offline
 what about cloudflare when the DNS_SECURITY key has ::: in it
 maybe have first init webserver email out a message if the ssl certificate is close to expiring in case the build machine is offline
 
