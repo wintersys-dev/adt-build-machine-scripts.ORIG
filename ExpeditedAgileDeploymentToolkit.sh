@@ -473,6 +473,8 @@ fi
 # Generate the SSL certificate that will be used by our webservers
 ${BUILD_HOME}/initialisation/InitialiseNewSSLCertificate.sh "no"
 
+exit
+
 if ( [ "`${BUILD_HOME}/helpers/services/IsHardcoreBuild.sh`" != "1" ] )
 then
 	status ""
