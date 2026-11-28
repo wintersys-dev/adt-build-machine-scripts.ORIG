@@ -237,7 +237,7 @@ then
                 status "Attempting to generate SSL Certificate, this is attempt ${count} of 5"
 
                 set +e
-                /usr/bin/lego --path "${lego_dir}" run \
+                /usr/bin/lego run --path "${lego_dir}" \
                         --email "${DNS_USERNAME}" \
                         --domains "${WEBSITE_URL}" \
                         --dns "${DNS_CHOICE}" \
