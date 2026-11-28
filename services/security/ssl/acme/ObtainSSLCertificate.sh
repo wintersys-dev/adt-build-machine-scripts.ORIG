@@ -186,7 +186,31 @@ issue_with_failover()
         fi
 }
 
-. ${BUILD_HOME}/services/security/ssl/acme/${DNS_CHOICE}/ApplyOverrideAndIssue.sh
+
+issue_script="${BUILD_HOME}/services/security/ssl/lego/${DNS_CHOICE}/ApplyOverrideAndIssue.sh"
+
+if [ ! -f "${issue_script}" ]
+then
+        status "Error: DNS credentials script not found at ${issue_script}"
+        exit 1
+fi
+
+if [ ! -x "${issue_script}" ]
+then
+        status "Error: DNS credentials script at ${issue_script} is not executable." 
+        exit 1
+fi
+
+set +e
+. ${issue_script}
+exit_code="$?"
+set -e
+
+if [ "${exit_code}" -ne 0 ]
+then
+        status "Error: ${issue_script} exited with error code ${exit_code}." 
+        exit 1
+fi
 
 cleanup_cf_env
 trap - EXIT INT TERM
