@@ -23,7 +23,7 @@
 #set -x
 
 status () {
-	${BUILD_HOME}/helpers/services/LogStatusMessages.sh "${1}"
+        ${BUILD_HOME}/helpers/services/LogStatusMessages.sh "${1}"
 }
 
 auth="${1}"
@@ -146,23 +146,24 @@ then
 
         if ( [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] )
         then
-			if ( [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] )
-        	then
-                if ( [ "`/bin/grep "^SSLCERTCLIENT:lego" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
+                if ( [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] )
                 then
-                        ssl_tool="lego"
-                elif ( [ "`/bin/grep "^SSLCERTCLIENT:acme" ${BUILD_HOME}/configuration/software.dat`" = "" ] )
-                then
-                        ssl_tool="acme"
+                        if ( [ "`/bin/grep "^SSLCERTCLIENT:lego" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
+                        then
+                                ssl_tool="lego"
+                        elif ( [ "`/bin/grep "^SSLCERTCLIENT:acme" ${BUILD_HOME}/configuration/software.dat`" = "" ] )
+                        then
+                                ssl_tool="acme"
+                        fi
+
+                        ${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh "${WEBSITE_URL}" "${auth}"
+                        /bin/cat ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/fullchain.pem >> ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/privkey.pem
                 fi
-                
-                ${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh "${WEBSITE_URL}" "${auth}"
-                /bin/cat ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/fullchain.pem >> ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/privkey.pem
         fi
 
         if ( [ "${SSL_GENERATION_METHOD}" = "MANUAL" ] )
         then
-        	${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh ${WEBSITE_URL} ${auth}
+                ${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh ${WEBSITE_URL} ${auth}
         fi
 
         if ( [ ! -f ${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/verify ] )
@@ -215,22 +216,20 @@ then
 
                 if ( [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "fullchain.pem"`" != "" ] && [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "privkey.pem"`" != "" ] )
                 then
-                	${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "fullchain.pem" "fullchain.pem.$$.old" "local"
-                	${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "privkey.pem" "privkey.pem.$$.old" "local"
-              	fi
-			  #  ${BUILD_HOME}/services/datastore/operations/DeleteFromDatastore.sh "${datastore_identifier}" "fullchain.pem" "local"
-              #  ${BUILD_HOME}/services/datastore/operations/DeleteFromDatastore.sh "${datastore_identifier}" "privkey.pem" "local"
+                        ${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "fullchain.pem" "fullchain.pem.$$.old" "local"
+                        ${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "privkey.pem" "privkey.pem.$$.old" "local"
+                fi
                 ${BUILD_HOME}/services/datastore/operations/PutToDatastore.sh "${datastore_identifier}" "${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/fullchain.pem" "root" "local" "no"
                 ${BUILD_HOME}/services/datastore/operations/PutToDatastore.sh "${datastore_identifier}" "${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${WEBSITE_URL}/privkey.pem" "root" "local" "no"
 
                 if ( [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "fullchain.pem"`" = "" ] || [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "privkey.pem"`" = "" ] )
                 then
-				        if ( [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "fullchain.pem.$$.old"`" != "" ] && [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "privkey.pem.$$.old"`" != "" ] )
-						then
-                        	${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "fullchain.pem.$$.old" "fullchain.pem"
-                        	${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "privkey.pem.$$.old" "privkey.pem"
-                		fi
-				else
+                        if ( [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "fullchain.pem.$$.old"`" != "" ] && [ "`${BUILD_HOME}/services/datastore/operations/ListFromDatastore.sh "${datastore_identifier}" "privkey.pem.$$.old"`" != "" ] )
+                        then
+                                ${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "fullchain.pem.$$.old" "fullchain.pem"
+                                ${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh "${datastore_identifier}" "privkey.pem.$$.old" "privkey.pem"
+                        fi
+                else
                         ${BUILD_HOME}/services/email/SendEmail.sh "NEW SSL CERTIFICATE PUT IN DATASTORE" "SSL Certificate successfully provisioned/generated" "INFO"
                 fi
         else
