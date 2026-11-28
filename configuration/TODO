@@ -3,8 +3,6 @@ Tomorrow
 git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
 security  (test acme ssl certs issuance linode and cloudflare and test letsencrypt cerificate issuance linode and cloudflare).
 
-result - cloudflare with letsencrypt and lego works (need to get rid of installing lego using snap)
-result - cloudflare with zerossl and acme.sh works
 
 refactor init script to do with SSL and then need to test 
 
@@ -14,12 +12,14 @@ same thing with lego/ObtainSSLCertificate.sh
 Monday
 
 cloudflare letsencrypt and lego
-cloudflare letsencrypt and acme.sh
 cloudflare zerossl and lego
+cloudflare letsencrypt and acme.sh
 cloudflare zerossl and acme.sh
+
+
 linode letsencrypt and lego
 linode zerossl and lego
-linode lesencrypt and acme.sh
+linode letsencrypt and acme.sh
 linode zerossl and acme.sh
 
 
