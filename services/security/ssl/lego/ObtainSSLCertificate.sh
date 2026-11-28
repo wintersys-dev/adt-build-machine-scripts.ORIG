@@ -143,26 +143,29 @@ then
         /bin/mkdir -p "${lego_dir}/certificates"
 fi
 
-server_flag=""
+url_server=""
+
 if [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] && [ "${SSL_GENERATION_SERVICE}" = "LETSENCRYPT" ]
 then
         if [ "${SSL_LIVE_CERT}" = "0" ]
         then
-                server_flag="--server=https://letsencrypt.org"
+                url_server="--server=https://acme-staging-v02.api.letsencrypt.org/directory"
+        else
+                url_server="--server=https://acme-v02.api.letsencrypt.org/directory"
         fi
 elif [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] && [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]
 then
-        server_flag="--server=https://zerossl.com"
+        url_server="--server=https://acme.zerossl.com/v2/DV90"
 fi
 
 cleanup_dns_env()
 {
         unset CLOUDFLARE_DNS_API_TOKEN CF_API_EMAIL CF_API_KEY \
-              DO_AUTH_TOKEN DO_POLLING_INTERVAL DO_PROPAGATION_TIMEOUT \
-              EXOSCALE_API_KEY EXOSCALE_API_SECRET EXOSCALE_POLLING_INTERVAL EXOSCALE_PROPAGATION_TIMEOUT \
-              LINODE_TOKEN LINODE_POLLING_INTERVAL LINODE_PROPAGATION_TIMEOUT LINODE_HTTP_TIMEOUT \
-              VULTR_API_KEY VULTR_POLLING_INTERVAL VULTR_PROPAGATION_TIMEOUT LEGO_DISABLE_CNAME_SUPPORT
-}
+                DO_AUTH_TOKEN DO_POLLING_INTERVAL DO_PROPAGATION_TIMEOUT \
+                EXOSCALE_API_KEY EXOSCALE_API_SECRET EXOSCALE_POLLING_INTERVAL EXOSCALE_PROPAGATION_TIMEOUT \
+                LINODE_TOKEN LINODE_POLLING_INTERVAL LINODE_PROPAGATION_TIMEOUT LINODE_HTTP_TIMEOUT \
+                VULTR_API_KEY VULTR_POLLING_INTERVAL VULTR_PROPAGATION_TIMEOUT LEGO_DISABLE_CNAME_SUPPORT
+        }
 trap cleanup_dns_env EXIT INT TERM
 
 status "Generating new SSL certificate for the ${DNS_CHOICE} DNS service"
@@ -209,10 +212,12 @@ then
                         --email "${DNS_USERNAME}" \
                         --domains "${WEBSITE_URL}" \
                         --dns "${DNS_CHOICE}" \
-                        ${server_flag} \
+                        ${url_server} \
                         --cert.timeout 120 \
                         --dns.resolvers '1.1.1.1:53,8.8.8.8:53' \
                         --accept-tos
+
+                exit
                 lego_exit="$?"
                 set -e
 
