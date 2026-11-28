@@ -118,10 +118,6 @@ if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]
 then
         server="zerossl"
         backup_server="letsencrypt"
-elif [ "${SSL_GENERATION_SERVICE}" = "LETSENCRYPT" ]
-then
-        server="letsencrypt"
-        backup_server="zerossl"
 fi
 
 if [ -z "${SYSTEM_FROM_EMAIL_ADDRESS}" ]
