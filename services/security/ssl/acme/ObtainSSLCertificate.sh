@@ -186,66 +186,7 @@ issue_with_failover()
         fi
 }
 
-case "${DNS_CHOICE}" in
-        cloudflare)
-                zone_name="$(printf '%s\n' "${WEBSITE_URL}" | /usr/bin/cut -d'.' -f2-)"
-                set +e
-                zone_id="$("${BUILD_HOME}/services/dns/GetZoneID.sh" "${zone_name}")"
-                set -e
-
-                if [ -z "${zone_id}" ]
-                then
-                        "${BUILD_HOME}/services/dns/CreateZone.sh" "${WEBSITE_URL}"
-                fi
-
-                case "${DNS_SECURITY_KEY}" in
-                        *:::*)
-                                account_id="$(printf '%s\n' "${DNS_SECURITY_KEY}" | /usr/bin/awk -F':::' '{print $1}')"
-                                api_token="$(printf '%s\n' "${DNS_SECURITY_KEY}" | /usr/bin/awk -F':::' '{print $2}')"
-                                export CF_Account_ID="${account_id}"
-                                export CF_Token="${api_token}"
-                                ;;
-                        *)
-                                export CF_Key="${DNS_SECURITY_KEY}"
-                                export CF_Email="${DNS_USERNAME}"
-                                ;;
-                esac
-
-                issue_with_failover "dns_cf"
-                ;;
-        digitalocean)
-                if [ -f "${acme_home}/dnsapi/dns_dgon.sh" ]
-                then
-                        /bin/cp "${BUILD_HOME}/services/security/ssl/acme/acme-overrides/digitalocean.sh" "${acme_home}/dnsapi/dns_dgon.sh"
-                fi
-                issue_with_failover "dns_dgon"
-                ;;
-        exoscale)
-                if [ -f "${acme_home}/dnsapi/dns_exoscale.sh" ]
-                then
-                        /bin/cp "${BUILD_HOME}/services/security/ssl/acme/acme-overrides/exoscale.sh" "${acme_home}/dnsapi/dns_exoscale.sh"
-                fi
-                issue_with_failover "dns_exoscale"
-                ;;
-        linode)
-                if [ -f "${acme_home}/dnsapi/dns_linode_v4.sh" ]
-                then
-                        /bin/cp "${BUILD_HOME}/services/security/ssl/acme/acme-overrides/linode.sh" "${acme_home}/dnsapi/dns_linode_v4.sh"
-                fi
-                issue_with_failover "dns_linode_v4"
-                ;;
-        vultr)
-                if [ -f "${acme_home}/dnsapi/dns_vultr.sh" ]
-                then
-                        /bin/cp "${BUILD_HOME}/services/security/ssl/acme/acme-overrides/vultr.sh" "${acme_home}/dnsapi/dns_vultr.sh"
-                fi
-                issue_with_failover "dns_vultr"
-                ;;
-        *)
-                /bin/echo "Error: Unsupported DNS_CHOICE '${DNS_CHOICE}'." >&2
-                exit 1
-                ;;
-esac
+. ${BUILD_HOME}/services/security/ssl/acme/${DNS_CHOICE}/ApplyOverrideAndIssue.sh
 
 cleanup_cf_env
 trap - EXIT INT TERM
