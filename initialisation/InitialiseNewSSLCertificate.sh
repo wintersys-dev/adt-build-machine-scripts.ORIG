@@ -60,6 +60,7 @@ else
         WEBSITE_URL="`${BUILD_HOME}/helpers/services/GetVariableValue.sh WEBSITE_URL`"
 fi
 
+
 if ( [ "${AUTHENTICATOR_TYPE}" = "wire-guard" ] && [ "${auth}" = "no" ] && [ "${wireguard}" = "wire-guard" ] )
 then
         datastore_identifier="wireguard-rp-ssl"
@@ -151,7 +152,7 @@ then
                         if ( [ "`/bin/grep "^SSLCERTCLIENT:lego" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
                         then
                                 ssl_tool="lego"
-                        elif ( [ "`/bin/grep "^SSLCERTCLIENT:acme" ${BUILD_HOME}/configuration/software.dat`" = "" ] )
+                        elif ( [ "`/bin/grep "^SSLCERTCLIENT:acme" ${BUILD_HOME}/configuration/software.dat`" != "" ] )
                         then
                                 ssl_tool="acme"
                         fi
