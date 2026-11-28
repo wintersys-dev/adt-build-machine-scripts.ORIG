@@ -6,8 +6,8 @@ security  (test acme ssl certs issuance linode and cloudflare and test letsencry
 
 Monday
 
-cloudflare letsencrypt and lego
-cloudflare zerossl and lego
+cloudflare letsencrypt and lego passed 
+cloudflare zerossl and lego passed
 cloudflare letsencrypt and acme.sh passed
 cloudflare zerossl and acme.sh passed
 
