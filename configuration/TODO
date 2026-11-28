@@ -3,6 +3,9 @@ git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
 security  (test acme ssl certs issuance linode and cloudflare and test letsencrypt cerificate issuance linode and cloudflare).
 
 result - cloudflare with letsencrypt and lego works (need to get rid of installing lego using snap)
+need to get letsencrypt working under acme.sh on cloudflare and linode
+need to get zerossl working under lego on cloudflare and linode
+need to test ssl certificate renewal upon expiration - can run this on the autoscaler?
 server
 
 -------------------------
