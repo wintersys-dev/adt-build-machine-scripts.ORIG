@@ -1,1 +1,218 @@
 
+Renewing SSL certificates from the autoscalers rather than the webservers is a much cleaner architecture.
+In Wintersys ADT, autoscalers are long-lived control-plane nodes with a predictable, small count (typically 1 to 3 nodes across regions), whereas webservers are ephemeral, stateless, and frequently terminated during scale-in events. Running renewals on the autoscalers avoids the risk of a webserver being terminated mid-renewal and keeps ACME client binaries (lego/acme.sh) and DNS API credentials off your public-facing web tier.
+
+Why Autoscaler-Driven Renewal is Superior
+
+• Smaller Blast Radius: Your DNS API keys (DNSSECURITYKEY) only live on the internal autoscaler(s) rather than every public webserver.
+• No Scale-In Interruptions: Webservers can be killed at any moment by cloud autoscaling policies; autoscalers remain stable.
+• Simpler Sync Model: Webservers become strictly read-only consumers—they simply pull fullchain.pem and privkey.pem from the S3 datastore and reload their web daemon when the file fingerprint changes.
+
+Split Architecture: Autoscaler (Producer) vs. Webserver (Consumer)
+
+
+1. Autoscaler Script: Renew & Push to Datastore
+
+Deploy this in adt-autoscaler-scripts under ${HOME}/utilities/security/RenewSSLCertificates.sh (and run via cron every 12 hours). If you run multiple autoscalers for high availability, it retains the lightweight S3 lock check so only one autoscaler executes the ACME challenge.
+bash
+#!/bin/sh
+################################################################################
+# Target: adt-autoscaler-scripts (${HOME}/utilities/security/RenewSSLCertificates.sh)
+# Purpose: Checks SSL expiry in ADT datastore, acquires distributed lock across
+#          autoscalers, renews via ACME DNS-01, and pushes to all regions.
+################################################################################
+
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+CONFIG_HELPER="${HOME}/utilities/config/ExtractConfigValue.sh"
+
+WEBSITE_URL="`${CONFIG_HELPER} 'WEBSITEURL'`"
+DNS_CHOICE="`${CONFIG_HELPER} 'DNSCHOICE'`"
+SSL_GENERATION_SERVICE="`${CONFIG_HELPER} 'SSLGENERATIONSERVICE'`"
+SSL_GENERATION_METHOD="`${CONFIG_HELPER} 'SSLGENERATIONMETHOD'`"
+
+if [ "${SSL_GENERATION_METHOD}" = "MANUAL" ]; then
+    exit 0
+fi
+
+if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]; then
+    SERVICE_TOKEN="zero"
+else
+    SERVICE_TOKEN="lets"
+fi
+
+WEBSITE_URL_CLEAN="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`"
+SSL_BUCKET="${WEBSITE_URL_CLEAN}-${DNS_CHOICE}-${SERVICE_TOKEN}-ssl"
+
+CERT_DIR="${HOME}/ssl/live/${WEBSITE_URL}"
+TMP_DIR="/tmp/adt-as-ssl-$$"
+FULLCHAIN="${CERT_DIR}/fullchain.pem"
+PRIVKEY="${CERT_DIR}/privkey.pem"
+
+RENEW_THRESHOLD=2592000 # 30 days
+LOCK_FILE="autoscaler-ssl.lock"
+LOCK_TTL=900
+
+/bin/mkdir -p "${CERT_DIR}" "${TMP_DIR}"
+trap '/bin/rm -rf "${TMP_DIR}"' EXIT
+
+get_cert_remaining_seconds() {
+    cert_path="$1"
+    if [ ! -f "${cert_path}" ]; then
+        /bin/echo "0"
+        return
+    fi
+    end_date="`/usr/bin/openssl x509 -enddate -noout -in "${cert_path}" 2>/dev/null | /usr/bin/cut -d= -f2`"
+    if [ -z "${end_date}" ]; then
+        /bin/echo "0"
+        return
+    fi
+    end_epoch="`/bin/date -d "${end_date}" +%s`"
+    now_epoch="`/bin/date +%s`"
+    /bin/expr "${end_epoch}" - "${now_epoch}"
+}
+
+# 1. Pull current certificate from S3 datastore to inspect remaining lifespan
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "fullchain.pem" "${TMP_DIR}" "local" >/dev/null 2>&1
+S3_REMAINING="`get_cert_remaining_seconds "${TMP_DIR}/fullchain.pem"`"
+
+if [ "${S3_REMAINING}" -gt "${RENEW_THRESHOLD}" ]; then
+    exit 0
+fi
+
+# 2. If <= 30 days remain, elect a single autoscaler via S3 optimistic lock
+/bin/sleep "`/usr/bin/shuf -i 0-30 -n 1`"
+
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "${LOCK_FILE}" "${TMP_DIR}" "local" >/dev/null 2>&1
+if [ -f "${TMP_DIR}/${LOCK_FILE}" ]; then
+    lock_ts="`/usr/bin/awk -F: '{print $2}' "${TMP_DIR}/${LOCK_FILE}"`"
+    lock_age="`/bin/expr "`/bin/date +%s`" - "${lock_ts}" 2>/dev/null || /bin/echo 99999`"
+    if [ "${lock_age}" -lt "${LOCK_TTL}" ]; then
+        exit 0
+    fi
+    ${DATASTORE_OPS}/DeleteFromDatastore.sh "${SSL_BUCKET}" "${LOCK_FILE}" "distributed" >/dev/null 2>&1
+    /bin/rm -f "${TMP_DIR}/${LOCK_FILE}"
+fi
+
+MY_ID="`/bin/hostname`-$$"
+/bin/echo "${MY_ID}:`/bin/date +%s`" > "${TMP_DIR}/${LOCK_FILE}"
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${TMP_DIR}/${LOCK_FILE}" "" "distributed" "no" >/dev/null 2>&1
+
+/bin/sleep 5
+/bin/rm -f "${TMP_DIR}/${LOCK_FILE}"
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "${LOCK_FILE}" "${TMP_DIR}" "local" >/dev/null 2>&1
+OWNER_ID="`/usr/bin/awk -F: '{print $1}' "${TMP_DIR}/${LOCK_FILE}" 2>/dev/null`"
+
+if [ "${OWNER_ID}" != "${MY_ID}" ]; then
+    exit 0
+fi
+
+trap '${DATASTORE_OPS}/DeleteFromDatastore.sh "${SSL_BUCKET}" "${LOCK_FILE}" "distributed" >/dev/null 2>&1; /bin/rm -rf "${TMP_DIR}"' EXIT
+
+# 3. Execute ACME renewal on the autoscaler
+if [ -x "${HOME}/providers/dns/RenewSSLCertificate.sh" ]; then
+    ${HOME}/providers/dns/RenewSSLCertificate.sh
+elif [ -d "${HOME}/.acme.sh/${WEBSITE_URL}_ecc" ] || [ -d "${HOME}/.acme.sh/${WEBSITE_URL}" ]; then
+    "${HOME}/.acme.sh/acme.sh" --cron --home "${HOME}/.acme.sh"
+elif [ -d "${HOME}/.lego" ]; then
+    /usr/local/bin/lego --path "${HOME}/.lego" --domains "${WEBSITE_URL}" --domains "*.${WEBSITE_URL}" renew --days 30
+fi
+
+# 4. Validate new certificate and replicate across all configured S3 regions
+NEW_REMAINING="`get_cert_remaining_seconds "${FULLCHAIN}"`"
+if [ "${NEW_REMAINING}" -gt "${RENEW_THRESHOLD}" ]; then
+    ${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${FULLCHAIN}" "" "distributed" "no"
+    ${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${PRIVKEY}" "" "distributed" "no"
+    /usr/bin/logger -t adt-ssl-autoscaler "Successfully renewed and replicated SSL certificate for ${WEBSITE_URL}"
+else
+    /usr/bin/logger -t adt-ssl-autoscaler "CRITICAL: SSL renewal failed on `/bin/hostname` for ${WEBSITE_URL}"
+    if [ -x "${HOME}/utilities/housekeeping/SendEmail.sh" ]; then
+        ${HOME}/utilities/housekeeping/SendEmail.sh "SSL Renewal Failed: ${WEBSITE_URL}" "Autoscaler `/bin/hostname` failed to renew SSL certificate."
+    fi
+fi
+Use code with caution.
+
+2. Webserver Script: Read-Only Sync & Live Socket Verification
+
+Deploy this lightweight consumer script in adt-webserver-scripts under ${HOME}/utilities/security/SyncAndVerifySSL.sh (run every 1–6 hours via cron). It requires zero DNS credentials and no ACME client on the webservers.
+bash
+#!/bin/sh
+################################################################################
+# Target: adt-webserver-scripts (${HOME}/utilities/security/SyncAndVerifySSL.sh)
+# Purpose: Read-only sync from ADT datastore + live TLS socket verification.
+################################################################################
+
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+CONFIG_HELPER="${HOME}/utilities/config/ExtractConfigValue.sh"
+
+WEBSITE_URL="`${CONFIG_HELPER} 'WEBSITEURL'`"
+DNS_CHOICE="`${CONFIG_HELPER} 'DNSCHOICE'`"
+SSL_GENERATION_SERVICE="`${CONFIG_HELPER} 'SSLGENERATIONSERVICE'`"
+SERVER_USER="`${CONFIG_HELPER} 'SERVERUSER'`"
+
+if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]; then
+    SERVICE_TOKEN="zero"
+else
+    SERVICE_TOKEN="lets"
+fi
+
+WEBSITE_URL_CLEAN="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`"
+SSL_BUCKET="${WEBSITE_URL_CLEAN}-${DNS_CHOICE}-${SERVICE_TOKEN}-ssl"
+
+CERT_DIR="${HOME}/ssl/live/${WEBSITE_URL}"
+TMP_DIR="/tmp/adt-ws-ssl-$$"
+FULLCHAIN="${CERT_DIR}/fullchain.pem"
+PRIVKEY="${CERT_DIR}/privkey.pem"
+
+/bin/mkdir -p "${CERT_DIR}" "${TMP_DIR}"
+trap '/bin/rm -rf "${TMP_DIR}"' EXIT
+
+reload_webserver() {
+    if [ -f /usr/sbin/nginx ] && /bin/systemctl is-active --quiet nginx; then
+        /usr/sbin/nginx -t && /bin/systemctl reload nginx
+    elif [ -f /usr/sbin/apache2 ] && /bin/systemctl is-active --quiet apache2; then
+        /usr/sbin/apache2ctl configtest && /bin/systemctl reload apache2
+    elif [ -f /usr/sbin/lighttpd ] && /bin/systemctl is-active --quiet lighttpd; then
+        /usr/sbin/lighttpd -t -f /etc/lighttpd/lighttpd.conf && /bin/systemctl reload lighttpd
+    fi
+}
+
+# 1. Pull latest certificate from local-region datastore
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "fullchain.pem" "${TMP_DIR}" "local" >/dev/null 2>&1
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "privkey.pem" "${TMP_DIR}" "local" >/dev/null 2>&1
+
+# 2. Compare SHA-256 fingerprint of S3 cert vs local disk cert
+if [ -f "${TMP_DIR}/fullchain.pem" ] && [ -f "${TMP_DIR}/privkey.pem" ]; then
+    S3_FP="`/usr/bin/openssl x509 -in "${TMP_DIR}/fullchain.pem" -fingerprint -sha256 -noout 2>/dev/null`"
+    DISK_FP="`/usr/bin/openssl x509 -in "${FULLCHAIN}" -fingerprint -sha256 -noout 2>/dev/null`"
+
+    if [ -n "${S3_FP}" ] && [ "${S3_FP}" != "${DISK_FP}" ]; then
+        /bin/cp "${TMP_DIR}/fullchain.pem" "${FULLCHAIN}"
+        /bin/cp "${TMP_DIR}/privkey.pem" "${PRIVKEY}"
+        /bin/chmod 600 "${PRIVKEY}"
+        /bin/chown -R "${SERVER_USER}:${SERVER_USER}" "${CERT_DIR}"
+        reload_webserver
+        /usr/bin/logger -t adt-ssl-sync "Updated SSL certificate from datastore and reloaded webserver on `/bin/hostname`"
+    fi
+fi
+
+# 3. Verify the live TCP/443 socket matches disk (catches failed reloads)
+LIVE_FP="`/bin/echo | /usr/bin/openssl s_client -servername "${WEBSITE_URL}" -connect 127.0.0.1:443 2>/dev/null | /usr/bin/openssl x509 -fingerprint -sha256 -noout 2>/dev/null`"
+CURRENT_DISK_FP="`/usr/bin/openssl x509 -in "${FULLCHAIN}" -fingerprint -sha256 -noout 2>/dev/null`"
+
+if [ -n "${LIVE_FP}" ] && [ -n "${CURRENT_DISK_FP}" ] && [ "${LIVE_FP}" != "${CURRENT_DISK_FP}" ]; then
+    /usr/bin/logger -t adt-ssl-sync "WARNING: Live TLS fingerprint mismatch on `/bin/hostname`. Forcing reload."
+    reload_webserver
+fi
+Use code with caution.
+
+One Crucial Build-Script Adjustment
+
+Because ADT natively installs lego/acme.sh and writes DNS API credentials on the build machine (and sometimes webservers depending on the ADT version), make sure your adt-autoscaler-scripts provisioning step copies or installs:
+1. The ACME binary (lego or ~/.acme.sh)
+2. The ACME account registration directory (~/.lego/accounts or ~/.acme.sh/ca)—or ensures RenewSSLCertificate.sh registers on first run
+3. The DNS provider environment variables (DNSUSERNAME, DNSSECURITYKEY, DNSCHOICE) into the autoscaler's config store so ExtractConfigValue.sh and the DNS-01 challenge plugin have them available at runtime.
+If you'd like me to write the exact autoscaler bootstrap snippet so the build machine automatically transfers your existing ACME account keys and DNS provider credentials to new autoscalers during deployment, let me know:
+• Which ACME client (lego or acme.sh) you use
+• Which DNS provider (cloudflare, digitalocean, linode, vultr, exoscale, etc.) is configured in your ADT template
