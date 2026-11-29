@@ -1,17 +1,17 @@
 #!/bin/sh
 #: Name:        ProvisionAndArrangeSSLCertificate.sh
-#: Purpose:     Client-agnostic SSL/TLS certificate cache manager and provisioner on the Wintersys build machine.
+#: Purpose:     Client-agnostic SSL/TLS certificate cache manager and provisioner (acme, lego, or manual).
 #: Author:      Peter Winter
 #: Date:        26/11/2026
-#: Version:     4.0
+#: Version:     1.0
 #:
-#: Usage:       ProvisionAndArrangeSSLCertificate.sh [website_url] [auth: yes|no] [client: acme|lego]
+#: Usage:       ProvisionAndArrangeSSLCertificate.sh [website_url] [auth: yes|no] [provider: acme|lego|manual]
 #:              ProvisionAndArrangeSSLCertificate.sh [-h|--help]
 #:
 #: Parameters:
 #:   $1         [Optional] Target domain name (defaults to WEBSITE_URL or AUTH_SERVER_URL when auth="yes")
 #:   $2         [Optional] Set to "yes" to provision/renew using AUTH_SERVER_URL and AUTH_DNS_CHOICE
-#:   $3         [Optional] SSL client to use ("acme" or "lego"; falls back to SSL_CLIENT variable or "acme")
+#:   $3         [Optional] SSL provider ("acme", "lego", or "manual"; falls back to SSL_GENERATION_METHOD / SSL_CLIENT)
 #:
 #: Environment:
 #:   BUILD_HOME Resolved automatically from /home/buildhome.dat and exported
@@ -21,12 +21,12 @@
 #:   - ${BUILD_HOME}/helpers/services/GetVariableValue.sh
 #:   - ${BUILD_HOME}/helpers/services/LogStatusMessages.sh
 #:   - ${BUILD_HOME}/helpers/services/IsHardcoreBuild.sh
-#:   - ${BUILD_HOME}/services/security/ssl/<client>/ObtainSSLCertificate.sh
-#:   - External binaries: cat, echo, grep, cut, date, mkdir, cp, chmod, openssl, touch
+#:   - ${BUILD_HOME}/services/security/ssl/<provider>/ObtainSSLCertificate.sh
+#:   - External binaries: cat, echo, grep, cut, date, mkdir, mv, chmod, openssl, touch
 #:
 #: Exit Codes:
-#:   0          Valid SSL/TLS certificate verified or newly provisioned in build runtime cache
-#:   1          Missing /home/buildhome.dat, missing required variables/helpers, or issuance failure
+#:   0          Valid SSL/TLS certificate verified or newly provisioned/installed in build runtime cache
+#:   1          Missing /home/buildhome.dat, missing required variables/helpers, or issuance/installation failure
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -91,14 +91,24 @@ status()
 
 target_domain="${1}"
 auth="${2}"
-ssl_client="${3}"
+ssl_provider="${3}"
 
 set +e
 CLOUDHOST="$("${var_helper}" 'CLOUDHOST')"
 BUILD_IDENTIFIER="$("${var_helper}" 'BUILD_IDENTIFIER')"
+SSL_GENERATION_METHOD="$("${var_helper}" 'SSL_GENERATION_METHOD')"
 SSL_GENERATION_SERVICE="$("${var_helper}" 'SSL_GENERATION_SERVICE')"
 DNS_CHOICE="$("${var_helper}" 'DNS_CHOICE')"
-[ -z "${ssl_client}" ] && ssl_client="$("${var_helper}" 'SSL_CLIENT')"
+
+if [ -z "${ssl_provider}" ]
+then
+        if [ "${SSL_GENERATION_METHOD}" = "MANUAL" ]
+        then
+                ssl_provider="manual"
+        else
+                ssl_provider="$("${var_helper}" 'SSL_CLIENT')"
+        fi
+fi
 
 if [ "${auth}" = "yes" ]
 then
@@ -113,9 +123,9 @@ fi
 set -e
 
 # Default to acme if not explicitly configured
-[ -z "${ssl_client}" ] && ssl_client="acme"
+[ -z "${ssl_provider}" ] && ssl_provider="acme"
 
-obtain_script="${BUILD_HOME}/services/security/ssl/${ssl_client}/ObtainSSLCertificate.sh"
+obtain_script="${BUILD_HOME}/services/security/ssl/${ssl_provider}/ObtainSSLCertificate.sh"
 
 if [ ! -x "${obtain_script}" ]
 then
@@ -129,16 +139,23 @@ then
         exit 1
 fi
 
-service_token="lets"
-if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]
+if [ "${ssl_provider}" = "manual" ]
 then
-        service_token="zero"
-elif [ "${SSL_GENERATION_SERVICE}" = "LETSENCRYPT" ]
-then
+        ssl_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${target_domain}"
+        action_verb="installed"
+else
         service_token="lets"
+        if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]
+        then
+                service_token="zero"
+        elif [ "${SSL_GENERATION_SERVICE}" = "LETSENCRYPT" ]
+        then
+                service_token="lets"
+        fi
+        ssl_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${target_domain}"
+        action_verb="generated"
 fi
 
-ssl_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${target_domain}"
 cached_cert="${ssl_cache_dir}/fullchain.pem"
 cached_key="${ssl_cache_dir}/privkey.pem"
 
@@ -161,8 +178,8 @@ then
         if ! /usr/bin/openssl x509 -checkend 604800 -noout -in "${cached_cert}" >/dev/null 2>&1
         then
                 timestamp="$(/bin/date +%Y%m%d%H%M%S)"
-                /bin/cp "${cached_cert}" "${cached_cert}.previous-${timestamp}"
-                /bin/cp "${cached_key}" "${cached_key}.previous-${timestamp}"
+                /bin/mv "${cached_cert}" "${cached_cert}.previous-${timestamp}"
+                /bin/mv "${cached_key}" "${cached_key}.previous-${timestamp}"
                 needs_generation="yes"
                 generation_reason="because the old certificate has expired or is expiring soon"
         fi
@@ -181,14 +198,14 @@ then
         if [ "${obtain_exit}" -eq 0 ] && [ -f "${cached_cert}" ] && [ -f "${cached_key}" ]
         then
                 /bin/chmod 400 "${cached_key}" "${cached_cert}"
-                status "Have successfully generated a new certificate for your domain ${target_domain} ${generation_reason}"
+                status "Have successfully ${action_verb} a new certificate for your domain ${target_domain} ${generation_reason}"
                 status "Press <enter> to acknowledge"
                 if [ -x "${hardcore_helper}" ] && [ "$("${hardcore_helper}")" != "1" ]
                 then
                         read -r _
                 fi
         else
-                status "Something seems to be a bit wrong. We were trying to generate a new SSL certificate for ${target_domain}, but it doesn't seem to have been generated"
+                status "Something seems to be a bit wrong. We were trying to set up a new SSL certificate for ${target_domain}, but it doesn't seem to have been generated"
                 status "Can't operate without it, this is a secure system, so have to exit. Please investigate in ${BUILD_HOME}/logs"
                 /usr/bin/touch /tmp/END_IT_ALL
                 exit 1
