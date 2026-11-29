@@ -95,7 +95,6 @@ fi
 
 # Extract build and SSL configuration variables
 ssl_generation_method="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" SSL_GENERATION_METHOD)"
-ssl_generation_service="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" SSL_GENERATION_SERVICE)"
 cloudhost="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" CLOUDHOST)"
 build_identifier="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" BUILD_IDENTIFIER)"
 dns_choice="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" DNS_CHOICE)"
@@ -124,20 +123,6 @@ then
         target_website_url="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" AUTH_SERVER_URL)"
         dns_choice="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" AUTH_DNS_CHOICE)"
 fi
-
-# Map SSL provider service to local runtime directory token
-case "${ssl_generation_service}" in
-        LETSENCRYPT)
-                service_token="lets"
-                ;;
-        ZEROSSL)
-                service_token="zero"
-                ;;
-        *)
-                /bin/echo "Error: Unsupported or unconfigured SSL_GENERATION_SERVICE '${ssl_generation_service}'." >&2
-                exit 1
-                ;;
-esac
 
 ssl_dir="${BUILD_HOME}/runtime/${cloudhost}/${build_identifier}/ssl/${dns_choice}/${service_token}/${target_website_url}"
 fullchain_file="${ssl_dir}/fullchain.pem"
@@ -210,28 +195,6 @@ fi
 # Provision and verify a new SSL certificate when required
 if [ "${generate_new}" = "1" ]
 then
-  #      if [ "${ssl_generation_method}" = "AUTOMATIC" ]
-  #      then
-  #              if /bin/grep -q "^SSLCERTCLIENT:lego" "${BUILD_HOME}/configuration/software.dat"
-  #              then
-  #                      ssl_tool="lego"
-  #              elif /bin/grep -q "^SSLCERTCLIENT:acme" "${BUILD_HOME}/configuration/software.dat"
-  #              then
-  #                      ssl_tool="acme"
-  #              else
-  #                      /bin/echo "Error: No supported SSLCERTCLIENT configured in ${BUILD_HOME}/configuration/software.dat" >&2
-  #                      exit 1
-  #              fi
-#
- #               provider_script="${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh"
-  #      elif [ "${ssl_generation_method}" = "MANUAL" ]
-   #     then
-    #            provider_script="${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh"
-     #   else
-      #          /bin/echo "Error: Unsupported SSL_GENERATION_METHOD '${ssl_generation_method}'." >&2
-      #          exit 1
-      #  fi
-
         provider_script="${BUILD_HOME}/services/security/ssl/ProvisionAndArrangeSSLCertificate.sh"
 
         if [ ! -x "${provider_script}" ]
