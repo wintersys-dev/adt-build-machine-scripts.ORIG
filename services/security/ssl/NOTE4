@@ -1,0 +1,76 @@
+Yes—in Wintersys ADT, when SSLGENERATIONMETHOD="MANUAL", generating and renewing the certificate is purely up to you (the deployer), but you should still automate the distribution, reload, and expiration alerting inside ADT so you don't have to manually SSH into every webserver.
+
+What ADT Expects for Manual Certificates
+
+When you set SSLGENERATIONMETHOD="MANUAL", ADT skips lego and acme.sh entirely and expects you to supply your own valid fullchain.pem and privkey.pem (for example, a commercial EV/OV certificate, a corporate internal CA cert, or a Cloudflare Origin Certificate).
+If you only drop those files onto a webserver manually, two things go wrong:
+1. Autoscaled nodes lose them: Any new webserver spun up by the autoscaler pulls from the S3 datastore (${SSL_BUCKET}), not from an old webserver's local disk.
+2. Silent expirations: Because ACME isn't running, nothing renews the certificate automatically—especially critical now that CA/Browser Forum rules have reduced maximum commercial TLS certificate lifespans (down to 200 days as of March 2026, and dropping to 100 days in March 2027).
+
+Best Practice Workflow for Manual SSL in ADT
+
+Even though procurement is manual, rollout and monitoring should still flow through ADT's S3 datastore:
+
+1. Single-Command Rollout Script (DeployManualSSL.sh)
+
+Run this on your build machine (or any admin node with datastore access) whenever you purchase or renew a manual certificate. It validates that the certificate and private key actually match before pushing them across all regions:
+bash
+#!/bin/sh
+################################################################################
+# Usage: ./DeployManualSSL.sh /path/to/new_fullchain.pem /path/to/new_privkey.pem
+################################################################################
+
+NEW_CERT="$1"
+NEW_KEY="$2"
+
+if [ ! -f "${NEW_CERT}" ] || [ ! -f "${NEW_KEY}" ]; then
+    /bin/echo "Usage: $0 <path-to-fullchain.pem> <path-to-privkey.pem>"
+    exit 1
+fi
+
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+CONFIG_HELPER="${HOME}/utilities/config/ExtractConfigValue.sh"
+
+WEBSITE_URL="`${CONFIG_HELPER} 'WEBSITEURL'`"
+DNS_CHOICE="`${CONFIG_HELPER} 'DNSCHOICE'`"
+SSL_GENERATION_SERVICE="`${CONFIG_HELPER} 'SSLGENERATIONSERVICE'`"
+
+if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]; then
+    SERVICE_TOKEN="zero"
+else
+    SERVICE_TOKEN="lets"
+fi
+
+WEBSITE_URL_CLEAN="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`"
+SSL_BUCKET="${WEBSITE_URL_CLEAN}-${DNS_CHOICE}-${SERVICE_TOKEN}-ssl"
+
+# 1. Verify cert and private key public modulus/key match before uploading
+CERT_PUB="`/usr/bin/openssl x509 -in "${NEW_CERT}" -pubkey -noout 2>/dev/null`"
+KEY_PUB="`/usr/bin/openssl pkey -in "${NEW_KEY}" -pubout 2>/dev/null`"
+
+if [ -z "${CERT_PUB}" ] || [ "${CERT_PUB}" != "${KEY_PUB}" ]; then
+    /bin/echo "ERROR: Certificate and private key do not match! Aborting upload."
+    exit 1
+fi
+
+# 2. Verify certificate is not already expired or expiring within 7 days
+if ! /usr/bin/openssl x509 -checkend 604800 -noout -in "${NEW_CERT}" >/dev/null 2>&1; then
+    /bin/echo "ERROR: Certificate is expired or expires within 7 days! Aborting upload."
+    exit 1
+fi
+
+# 3. Push to all configured S3 regions ("distributed")
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${NEW_CERT}" "fullchain.pem" "distributed" "no"
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${NEW_KEY}" "privkey.pem" "distributed" "no"
+
+/bin/echo "Successfully validated and pushed manual SSL certificate to ${SSL_BUCKET}."
+/bin/echo "Webservers will sync and reload automatically on their next poll cycle."
+Use code with caution.
+
+2. Keep Consumer Sync + Expiry Alerts Active on Webservers
+
+In ManageWebserverSSL.sh (from earlier), do not exit at the top when SSLGENERATIONMETHOD="MANUAL"—instead, only skip Phase 2 (ACME Renewal) while keeping Phase 1 (S3 Consumer Sync) and Phase 3 (Live TLS Socket Verification + Expiry Alerting) active:
+• Zero-touch fleet rollout: Within minutes of running DeployManualSSL.sh, every active webserver detects the new SHA-256 fingerprint in S3, copies the files, and reloads Nginx/Apache/Lighttpd—and any future autoscaled instances boot with the new cert automatically.
+• Automated human reminders: Phase 3 checks openssl s_client against 127.0.0.1:443 and triggers ${HOME}/utilities/housekeeping/SendEmail.sh at 30 days, 14 days, and 7 days before expiration so a manual renewal never slips through the cracks.
+If you'd like, I can merge the ACME mode and Manual mode logic into a single clean ManageWebserverSSL.sh file with tiered email alert intervals (30d / 14d / 7d) so both workflows share the exact same sync and verification pipeline. Let me know if you'd like that combined script.
