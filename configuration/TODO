@@ -4,6 +4,8 @@ Need to test certificate renewal and make sure it is solid - what about if build
 what about cloudflare when the DNS_SECURITY key has ::: in it (test it with zero and lets)
 maybe have first init webserver email out a message if the ssl certificate is close to expiring in case the build machine is offline
 
+refactor all the scripts under the intialisation directory of the build machine
+
 Monday
 
 git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
