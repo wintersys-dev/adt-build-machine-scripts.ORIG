@@ -106,7 +106,7 @@ then
         then
                 ssl_provider="manual"
         else
-                ssl_provider="$("${var_helper}" 'SSL_CLIENT')"
+                ssl_provider="$(/bin/grep ^SSLCERTCLIENT ${BUILD_HOME}/configuration/software.dat | /usr/bin/head -1 | /usr/bin/awk -F':' '{print $2}')"
         fi
 fi
 
