@@ -1,0 +1,51 @@
+No — generating a fresh ~/.acme.sh directory on every new autoscaler will cause duplicate certificate issuance and risk hitting CA rate limits.
+
+Why Generating a Fresh ~/.acme.sh on Autoscalers is Risky
+
+1. Duplicate Certificate Rate Limits: If you spin up a new autoscaler (or replace an existing one) and run acme.sh --issue with a blank ~/.acme.sh directory, acme.sh has no record of the valid certificate sitting in your S3 datastore. It will immediately request a brand-new certificate from Let's Encrypt or ZeroSSL—even if your current certificate still has 80 days of validity left. Let's Encrypt enforces a strict limit of 5 duplicate certificates per week for the exact same set of domains.
+2. Account Registration Churn: Every fresh ~/.acme.sh installation registers a new ACME account key with the CA, leaving orphaned accounts and losing any existing ZeroSSL External Account Binding (EAB) credentials unless re-authenticated.
+3. Multi-Autoscaler Drift: If you run 2 autoscalers in different regions, generating separate ~/.acme.sh directories means Autoscaler B doesn't know when Autoscaler A last renewed, causing state divergence.
+
+The Best Pattern: Store ~/.acme.sh State in the S3 Datastore
+
+Instead of copying ~/.acme.sh from an ephemeral build machine or generating a blank one from scratch, archive ~/.acme.sh into your existing ADT SSL S3 bucket alongside fullchain.pem and privkey.pem.
+This makes your autoscalers completely stateless and self-healing:
+1. On Initial Build (Build Machine):
+	• Issue the certificate once using acme.sh --issue ... --reloadcmd ...
+	• Tar up ${HOME}/.acme.sh (excluding temporary log/lock files) and push acme-state.tar.gz to ${SSL_BUCKET} using PutToDatastore.sh ("distributed").
+2. On Autoscaler Boot (or Before Every Renewal Check):
+	• Pull acme-state.tar.gz from ${SSL_BUCKET} via GetFromDatastore.sh and extract it to ${HOME}/.acme.sh.
+	• Because ADT sets identical ${HOME} paths across nodes via /home/homedir.dat, all hardcoded paths inside ${WEBSITE_URL}.conf (Le_RealFullChainPath, Le_RealKeyPath, Le_ReloadCmd, and SAVED_* DNS tokens) work out-of-the-box without modification.
+	• If acme-state.tar.gz does not exist yet in S3 (e.g., migrating an existing deployment), the autoscaler falls back to running acme.sh --issue once and uploads the resulting archive.
+3. Inside OnSSLRenewed.sh (Post-Renewal Hook):
+	• After pushing the newly renewed fullchain.pem and privkey.pem to ${SSL_BUCKET}, re-archive ${HOME}/.acme.sh to acme-state.tar.gz and push it back to ${SSL_BUCKET} ("distributed") so peer autoscalers and future replacements always inherit the updated renewal timestamps.
+
+Drop-In State Sync Snippet for Autoscalers
+
+Add these 10 lines right before running acme.sh --renew on the autoscaler (after acquiring the S3 lock):
+bash
+ACME_ARCHIVE="acme-state.tar.gz"
+TMP_STATE="/tmp/acme-state-$$"
+/bin/mkdir -p "${TMP_STATE}"
+
+# 1. Restore latest acme.sh account & domain state from S3 before renewing
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "${ACME_ARCHIVE}" "${TMP_STATE}" "local" >/dev/null 2>&1
+if [ -f "${TMP_STATE}/${ACME_ARCHIVE}" ]; then
+    /bin/tar -xzf "${TMP_STATE}/${ACME_ARCHIVE}" -C "${HOME}"
+fi
+/bin/rm -rf "${TMP_STATE}"
+
+# 2. Run acme.sh renewal (automatically triggers OnSSLRenewed.sh if renewed)
+"${HOME}/.acme.sh/acme.sh" --renew -d "${WEBSITE_URL}" --days 60 --home "${HOME}/.acme.sh"
+Use code with caution.
+And inside OnSSLRenewed.sh (which runs only when a renewal succeeds), persist the updated state back to S3:
+bash
+# Re-archive updated acme.sh state (new renewal timestamp & metadata) and replicate
+/bin/tar -czf "/tmp/acme-state-$$.tar.gz" -C "${HOME}" ".acme.sh"
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "/tmp/acme-state-$$.tar.gz" "${ACME_ARCHIVE}" "distributed" "yes"
+Use code with caution.
+This gives you the best of both worlds: zero dependency on the build machine after initial deployment, zero risk of duplicate issuance when autoscalers rebuild or scale, and full compatibility with acme.sh --renew.
+If you'd like to put this together into a clean, end-to-end checklist for your ADT repository, let me know:
+• Whether you use ZeroSSL or Let's Encrypt (SSLGENERATIONSERVICE)
+• Which DNS provider (DNSCHOICE) you use
+I can verify the exact acme.sh --issue flags (including ZeroSSL EAB registration if needed) for your initial bootstrap script.
