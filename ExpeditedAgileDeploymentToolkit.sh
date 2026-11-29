@@ -468,12 +468,21 @@ ${BUILD_HOME}/initialisation/InitialiseCloudInit.sh
 if ( [ "${NO_AUTHENTICATORS}" != "0" ] )
 then
         ${BUILD_HOME}/initialisation/InitialiseNewSSLCertificate.sh "yes"
+		if [ "$?" != 0 ] 
+		then
+			status "Failed to initialise SSL Certificate"
+			exit 1
+		fi
 fi
 
 # Generate the SSL certificate that will be used by our webservers
 ${BUILD_HOME}/initialisation/InitialiseNewSSLCertificate.sh "no"
+if [ "$?" != 0 ] 
+then
+	status "Failed to initialise SSL Certificate"
+	exit 1
+fi
 
-exit
 
 if ( [ "`${BUILD_HOME}/helpers/services/IsHardcoreBuild.sh`" != "1" ] )
 then
