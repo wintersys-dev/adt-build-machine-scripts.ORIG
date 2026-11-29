@@ -210,27 +210,29 @@ fi
 # Provision and verify a new SSL certificate when required
 if [ "${generate_new}" = "1" ]
 then
-        if [ "${ssl_generation_method}" = "AUTOMATIC" ]
-        then
-                if /bin/grep -q "^SSLCERTCLIENT:lego" "${BUILD_HOME}/configuration/software.dat"
-                then
-                        ssl_tool="lego"
-                elif /bin/grep -q "^SSLCERTCLIENT:acme" "${BUILD_HOME}/configuration/software.dat"
-                then
-                        ssl_tool="acme"
-                else
-                        /bin/echo "Error: No supported SSLCERTCLIENT configured in ${BUILD_HOME}/configuration/software.dat" >&2
-                        exit 1
-                fi
+  #      if [ "${ssl_generation_method}" = "AUTOMATIC" ]
+  #      then
+  #              if /bin/grep -q "^SSLCERTCLIENT:lego" "${BUILD_HOME}/configuration/software.dat"
+  #              then
+  #                      ssl_tool="lego"
+  #              elif /bin/grep -q "^SSLCERTCLIENT:acme" "${BUILD_HOME}/configuration/software.dat"
+  #              then
+  #                      ssl_tool="acme"
+  #              else
+  #                      /bin/echo "Error: No supported SSLCERTCLIENT configured in ${BUILD_HOME}/configuration/software.dat" >&2
+  #                      exit 1
+  #              fi
+#
+ #               provider_script="${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh"
+  #      elif [ "${ssl_generation_method}" = "MANUAL" ]
+   #     then
+    #            provider_script="${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh"
+     #   else
+      #          /bin/echo "Error: Unsupported SSL_GENERATION_METHOD '${ssl_generation_method}'." >&2
+      #          exit 1
+      #  fi
 
-                provider_script="${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh"
-        elif [ "${ssl_generation_method}" = "MANUAL" ]
-        then
-                provider_script="${BUILD_HOME}/services/security/ssl/manual/ProvisionAndArrangeSSLCertificate.sh"
-        else
-                /bin/echo "Error: Unsupported SSL_GENERATION_METHOD '${ssl_generation_method}'." >&2
-                exit 1
-        fi
+        provider_script="${BUILD_HOME}/services/security/ssl/ProvisionAndArrangeSSLCertificate.sh"
 
         if [ ! -x "${provider_script}" ]
         then
