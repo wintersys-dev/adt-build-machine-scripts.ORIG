@@ -4,7 +4,7 @@
 #:              Supports reusing an existing certificate or supplying a new certificate.
 #: Author:      Peter Winter
 #: Date:        26/11/2026
-#: Version:     2.0
+#: Version:     1.0
 #:
 #: Usage:       ObtainSSLCertificate.sh [website_url] [auth: yes|no] [dest_cert] [dest_key]
 #:              ObtainSSLCertificate.sh [-h|--help]
