@@ -1,0 +1,136 @@
+To copy ~/.acme.sh to S3 via PutToDatastore.sh without missing hidden files, symlinks, or file permissions—and without uploading a corrupted/half-written archive—archive the entire directory into a single .tar.gz using tar -C "${HOME}" .acme.sh and verify archive integrity (tar -tzf) before uploading.
+
+Why Archiving beats Recursive Directory Uploads
+
+1. Atomic consistency: PutToDatastore.sh uploads individual files sequentially. If a network drop occurs mid-sync, S3 ends up with a half-updated ~/.acme.sh (e.g., a new .cer with an old .conf). A single tarball either uploads completely or fails cleanly.
+2. Preserves permissions & structure: tar preserves 600 permissions on your ACME account private key (ca/.../account.key) and domain private keys, as well as nested subdirectories (ca/, dnsapi/, <domain>/ or <domain>_ecc/).
+3. Avoids shell glob pitfalls: Using -C "${HOME}" ".acme.sh" archives the entire folder cleanly without relying on .* shell globs that either miss dotfiles or accidentally grab ...
+
+Reliable Push & Restore Functions
+
+
+1. Reliable Push (PushAcmeStateToDatastore.sh)
+
+Run this after initial issuance on the build machine and inside OnSSLRenewed.sh after every renewal. It excludes transient log/temp files, verifies the archive is readable before upload, and confirms the object landed in S3 via ListFromDatastore.sh.
+bash
+#!/bin/sh
+set -eu
+
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+CONFIG_HELPER="${HOME}/utilities/config/ExtractConfigValue.sh"
+
+WEBSITE_URL="`${CONFIG_HELPER} 'WEBSITEURL'`"
+DNS_CHOICE="`${CONFIG_HELPER} 'DNSCHOICE'`"
+SSL_GENERATION_SERVICE="`${CONFIG_HELPER} 'SSLGENERATIONSERVICE'`"
+
+if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]; then
+    SERVICE_TOKEN="zero"
+else
+    SERVICE_TOKEN="lets"
+fi
+
+WEBSITE_URL_CLEAN="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`"
+SSL_BUCKET="${WEBSITE_URL_CLEAN}-${DNS_CHOICE}-${SERVICE_TOKEN}-ssl"
+
+ACME_DIR="${HOME}/.acme.sh"
+ARCHIVE_NAME="acme-state.tar.gz"
+TMP_STAGE="/tmp/acme-push-$$"
+STAGE_FILE="${TMP_STAGE}/${ARCHIVE_NAME}"
+
+trap '/bin/rm -rf "${TMP_STAGE}"' EXIT
+/bin/mkdir -p "${TMP_STAGE}"
+
+if [ ! -d "${ACME_DIR}" ]; then
+    /bin/echo "ERROR: ${ACME_DIR} does not exist." >&2
+    exit 1
+fi
+
+# 1. Create compressed archive of the entire .acme.sh directory
+#    Excludes volatile logs/temp files while keeping all accounts, keys, configs, and plugins
+/bin/tar -czf "${STAGE_FILE}" \
+    --exclude=".acme.sh/acme.sh.log*" \
+    --exclude=".acme.sh/*.tmp" \
+    -C "${HOME}" ".acme.sh"
+
+# 2. Integrity check: verify the tarball is non-empty and readable before touching S3
+if [ ! -s "${STAGE_FILE}" ] || ! /bin/tar -tzf "${STAGE_FILE}" >/dev/null 2>&1; then
+    /bin/echo "ERROR: Generated archive failed integrity verification. Aborting S3 push." >&2
+    exit 1
+fi
+
+# 3. Upload to all configured regions/providers ("distributed")
+#    Note: PutToDatastore.sh takes <bucket> <local_file> <remote_subpath> <mode> <delete_local>
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${STAGE_FILE}" "" "distributed" "no"
+
+# 4. Verify the archive is present in the datastore after upload
+if ! ${DATASTORE_OPS}/ListFromDatastore.sh "${SSL_BUCKET}" "${ARCHIVE_NAME}" "local" | /bin/grep -q "${ARCHIVE_NAME}"; then
+    /bin/echo "ERROR: ${ARCHIVE_NAME} not found in ${SSL_BUCKET} after upload!" >&2
+    exit 1
+fi
+
+/bin/echo "Successfully verified and pushed ${ARCHIVE_NAME} to ${SSL_BUCKET}."
+Use code with caution.
+(Note on PutToDatastore.sh path handling: naming the local staged file acme-state.tar.gz and passing "" as the 3rd argument <remote_subpath> guarantees it lands at the root of ${SSL_BUCKET}/acme-state.tar.gz regardless of whether your ADT fork uses s3cmd or s5cmd.)
+
+2. Safe Atomic Restore (PullAcmeStateFromDatastore.sh)
+
+When restoring onto an autoscaler or dev webserver, never extract directly over a live ~/.acme.sh directory in case the downloaded file is truncated. Extract into a staging directory first, verify account.conf and acme.sh exist, and swap atomically:
+bash
+#!/bin/sh
+set -eu
+
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+CONFIG_HELPER="${HOME}/utilities/config/ExtractConfigValue.sh"
+
+WEBSITE_URL="`${CONFIG_HELPER} 'WEBSITEURL'`"
+DNS_CHOICE="`${CONFIG_HELPER} 'DNSCHOICE'`"
+SSL_GENERATION_SERVICE="`${CONFIG_HELPER} 'SSLGENERATIONSERVICE'`"
+SERVER_USER="`${CONFIG_HELPER} 'SERVERUSER'`"
+
+if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]; then
+    SERVICE_TOKEN="zero"
+else
+    SERVICE_TOKEN="lets"
+fi
+
+WEBSITE_URL_CLEAN="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`"
+SSL_BUCKET="${WEBSITE_URL_CLEAN}-${DNS_CHOICE}-${SERVICE_TOKEN}-ssl"
+
+ARCHIVE_NAME="acme-state.tar.gz"
+TMP_PULL="/tmp/acme-pull-$$"
+
+trap '/bin/rm -rf "${TMP_PULL}"' EXIT
+/bin/mkdir -p "${TMP_PULL}"
+
+# 1. Fetch archive from local-region datastore
+${DATASTORE_OPS}/GetFromDatastore.sh "${SSL_BUCKET}" "${ARCHIVE_NAME}" "${TMP_PULL}" "local"
+
+if [ ! -s "${TMP_PULL}/${ARCHIVE_NAME}" ]; then
+    /bin/echo "ERROR: Failed to download ${ARCHIVE_NAME} from ${SSL_BUCKET}." >&2
+    exit 1
+fi
+
+# 2. Extract into staging directory and validate critical files before touching live ~/.acme.sh
+/bin/tar -xzf "${TMP_PULL}/${ARCHIVE_NAME}" -C "${TMP_PULL}"
+
+if [ ! -f "${TMP_PULL}/.acme.sh/acme.sh" ] || [ ! -f "${TMP_PULL}/.acme.sh/account.conf" ]; then
+    /bin/echo "ERROR: Restored archive is missing acme.sh or account.conf. Aborting swap." >&2
+    exit 1
+fi
+
+# 3. Atomic directory swap + ownership/permission enforcement
+/bin/rm -rf "${HOME}/.acme.sh.prev"
+if [ -d "${HOME}/.acme.sh" ]; then
+    /bin/mv "${HOME}/.acme.sh" "${HOME}/.acme.sh.prev"
+fi
+/bin/mv "${TMP_PULL}/.acme.sh" "${HOME}/.acme.sh"
+/bin/chown -R "${SERVER_USER}:${SERVER_USER}" "${HOME}/.acme.sh"
+/bin/chmod 700 "${HOME}/.acme.sh"
+/bin/rm -rf "${HOME}/.acme.sh.prev"
+Use code with caution.
+
+Critical Check Before You Archive
+
+Before running PushAcmeStateToDatastore.sh for the first time on your build machine, check ${HOME}/.acme.sh/account.conf and ${HOME}/.acme.sh/${WEBSITE_URL}*/${WEBSITE_URL}.conf to verify there are no build-machine-specific IP addresses or build-only paths hardcoded inside them—only ${HOME} paths (which remain identical across ADT build machines, autoscalers, and webservers).
