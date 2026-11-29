@@ -1,32 +1,15 @@
 Tomorrow
 
-git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
-security  (test acme ssl certs issuance linode and cloudflare and test letsencrypt cerificate issuance linode and cloudflare).
-
+Need to test certificate renewal and make sure it is solid - what about if build machine server is offline
+what about cloudflare when the DNS_SECURITY key has ::: in it (test it with zero and lets)
+maybe have first init webserver email out a message if the ssl certificate is close to expiring in case the build machine is offline
 
 Monday
 
-cloudflare letsencrypt and lego passed 
-cloudflare zerossl and lego passed
-cloudflare letsencrypt and acme.sh passed
-cloudflare zerossl and acme.sh passed
-
-
-linode letsencrypt and lego passed
-linode zerossl and lego passed
-linode letsencrypt and acme.sh
-linode zerossl and acme.sh
-
-
-Tuesday 
-
-Need to test certificate renewal and make sure it is solid - what about if build machine server is offline
-what about cloudflare when the DNS_SECURITY key has ::: in it
-maybe have first init webserver email out a message if the ssl certificate is close to expiring in case the build machine is offline
+git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
+firewalls - test linode
 
 -------------------------
-
-
 
 first of all test cloudflare DNS on the autoscaler with www14.nuocial.uk and do it for both key types
 
