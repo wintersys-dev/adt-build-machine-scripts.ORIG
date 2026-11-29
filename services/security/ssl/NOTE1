@@ -1,0 +1,44 @@
+You can run lego renew directly, provided three specific conditions are met on the machine executing it:
+1. The DNS provider environment variables are exported in that shell session (e.g., CLOUDFLARE_DNS_API_TOKEN, DO_AUTH_TOKEN, LINODE_TOKEN, etc.). lego does not persist DNS API keys inside ~/.lego—it only stores your ACME account registration key and the certificates.
+2. The certificate metadata exists in lego's storage directory (~/.lego/certificates/<domain>.json and .crt). Because lego renew reads the domains, key type, and ACME server URL from that JSON metadata file, a freshly spun-up autoscaler or webserver that only pulled fullchain.pem and privkey.pem from S3 does not have ~/.lego/certificates/ unless you also sync ~/.lego or pass --domains and --dns explicitly.
+3. You handle the post-renewal copy and S3 upload. By default, lego renew writes the renewed files to ${LEGO_PATH}/certificates/${DOMAIN}.crt and .key—not to ADT's ${HOME}/ssl/live/${WEBSITE_URL}/fullchain.pem and privkey.pem path, nor does it push them back to S3 or reload Nginx/Apache.
+(Note: In lego, renew is a subcommand rather than a --renew flag—e.g., lego --path ... --dns ... --domains ... renew --days 30.)
+
+Minimal lego renew Invocation in ADT
+
+If you already export the DNS provider environment variables and sync ~/.lego (or pass --dns), you can replace the entire ACME block in the autoscaler/dev script with a single lego call and a --renew-hook:
+bash
+# 1. Export the DNS provider token from ADT's config (example for Cloudflare; adapt variable name for your DNS provider)
+export CLOUDFLARE_DNS_API_TOKEN="`${HOME}/utilities/config/ExtractConfigValue.sh 'DNSSECURITYKEY'`"
+export LEGO_PATH="${HOME}/.lego"
+
+# 2. Run lego renew with a hook that copies to ADT's live dir and pushes to S3 ONLY when a renewal actually occurs
+/usr/local/bin/lego \
+    --accept-tos \
+    --email="`${HOME}/utilities/config/ExtractConfigValue.sh 'SYSTEMEMAIL'`" \
+    --dns="`${HOME}/utilities/config/ExtractConfigValue.sh 'DNSCHOICE'`" \
+    --domains="${WEBSITE_URL}" \
+    --domains="*.${WEBSITE_URL}" \
+    renew --days 30 --renew-hook="${HOME}/utilities/security/OnSSLRenewed.sh"
+Use code with caution.
+
+Why --renew-hook Makes This Even Cleaner
+
+When you pass --renew-hook, lego itself checks the expiration date (--days 30). If the certificate has more than 30 days left, lego exits immediately without doing anything; if it renews, lego automatically executes OnSSLRenewed.sh (and even sets LEGO_CERT_PATH and LEGO_CERT_KEY_PATH environment variables for you):
+bash
+#!/bin/sh
+# ${HOME}/utilities/security/OnSSLRenewed.sh
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+WEBSITE_URL="`${HOME}/utilities/config/ExtractConfigValue.sh 'WEBSITEURL'`"
+SSL_BUCKET="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`-`${HOME}/utilities/config/ExtractConfigValue.sh 'DNSCHOICE'`-lets-ssl"
+
+/bin/cp "${LEGO_CERT_PATH}" "${HOME}/ssl/live/${WEBSITE_URL}/fullchain.pem"
+/bin/cp "${LEGO_CERT_KEY_PATH}" "${HOME}/ssl/live/${WEBSITE_URL}/privkey.pem"
+/bin/chmod 600 "${HOME}/ssl/live/${WEBSITE_URL}/privkey.pem"
+
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${HOME}/ssl/live/${WEBSITE_URL}/fullchain.pem" "" "distributed" "no"
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${HOME}/ssl/live/${WEBSITE_URL}/privkey.pem" "" "distributed" "no"
+Use code with caution.
+(You still keep the S3 lock wrapper around the lego ... renew call on multi-autoscaler setups so two autoscalers don't run lego renew at the exact same second.)
+If you tell me which DNS provider (cloudflare, digitalocean, linode, vultr, exoscale, etc.) your ADT deployment uses, I can give you the exact export environment variable mapping that lego expects for your provider.
