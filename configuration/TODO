@@ -14,35 +14,4 @@ git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
 firewalls - test linode api and cli (in theory the autoscaler doesnt need to do anything with firewalls because it uses gateways via the init webservers)
 servers autoscaler api and cli build machine api and cli
 
--------------------------
 
-first of all test cloudflare DNS on the autoscaler with www14.nuocial.uk and do it for both key types
-
-There is a problem with /home/X9bh7gHIWNkM5eW2p83X/services/datastore/operations/s5cmd/PerformPutToDatastore.sh root directory
-
-I think I probably want to pass down "root" from PutToDatastore.sh to PerformPutToDatastore and then strip it down to "" there
-
-Need to test it on all the different datastore tools and it is stopping BackFromCron from working on the webservers
-wednesday
-test that the other 3rd party applications such as apache and whatnot that use CloneRepository.sh work correctly with the new git approach
-Have the CloneRepository.sh scripts been updated and tested on the database machines and the autoscaler machines?
-Review, update and test all scripts in the services directories on all machine types. 
-I want the service scripts to be completely solid before I start refactoring the installation scripts
-
-Friday
-Data store
-s3cmd buildmachine webserver
-s5cmd webserver
-
-Saturday
-DNS (build machine webserver)
-Email (build machine webserver)
-Git (build machine webserver)
-
-
-Sunday
-Security 
-Server
-
-Monday
-Review all scripts in the service areas and refactor the initialisation scripts on the build machine
