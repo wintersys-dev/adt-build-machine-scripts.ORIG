@@ -24,7 +24,7 @@
 #:   - ${BUILD_HOME}/services/datastore/operations/GetFromDatastore.sh
 #:   - ${BUILD_HOME}/services/datastore/operations/PutToDatastore.sh
 #:   - ${BUILD_HOME}/services/datastore/operations/MoveDatastoreObject.sh
-#:   - ${BUILD_HOME}/services/security/ssl/${ssl_tool}/ProvisionAndArrangeSSLCertificate.sh
+#:   - ${BUILD_HOME}/services/security/ssl/ProvisionAndArrangeSSLCertificate.sh
 #:   - ${BUILD_HOME}/services/email/SendEmail.sh
 #:   - External binaries: echo, grep, cut, cat, pwd, awk, sed, mkdir, mv, rm, touch, diff, openssl
 #:
