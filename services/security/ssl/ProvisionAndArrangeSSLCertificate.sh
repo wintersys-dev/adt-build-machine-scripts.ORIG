@@ -144,15 +144,7 @@ then
         ssl_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${target_domain}"
         action_verb="installed"
 else
-        service_token="lets"
-        if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]
-        then
-                service_token="zero"
-        elif [ "${SSL_GENERATION_SERVICE}" = "LETSENCRYPT" ]
-        then
-                service_token="lets"
-        fi
-        ssl_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${service_token}/${target_domain}"
+        ssl_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/ssl/${DNS_CHOICE}/${target_domain}"
         action_verb="generated"
 fi
 
