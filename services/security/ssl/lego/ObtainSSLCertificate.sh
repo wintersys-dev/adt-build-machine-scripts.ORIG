@@ -152,13 +152,13 @@ if [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] && [ "${SSL_GENERATION_SERVICE}"
 then
         if [ "${SSL_LIVE_CERT}" = "0" ]
         then
-                url_server="--server=https://letsencrypt.org"
+                url_server="--server=https://acme-staging-v02.api.letsencrypt.org/directory"
         else
-                url_server="--server=https://letsencrypt.org"
+                url_server="--server=https://acme-v02.api.letsencrypt.org/directory"
         fi
 elif [ "${SSL_GENERATION_METHOD}" = "AUTOMATIC" ] && [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]
 then
-        url_server="--server=https://zerossl.com"
+        url_server="--server=https://acme.zerossl.com/v2/DV90"
 fi
 
 cleanup_dns_env()
