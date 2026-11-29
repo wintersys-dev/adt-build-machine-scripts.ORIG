@@ -1,0 +1,84 @@
+Yes — acme.sh actually makes this even simpler than lego because acme.sh persists your DNS API credentials, target paths, and reload hooks inside its own configuration file (~/.acme.sh/account.conf and <domain>.conf).
+Once a certificate is issued the first time, acme.sh --renew -d "${WEBSITE_URL}" (or acme.sh --cron) automatically remembers:
+1. Your DNS provider & API keys (saved in ~/.acme.sh/account.conf with SAVED_* prefixes).
+2. Where to install the renewed files (--fullchain-file and --key-file paths).
+3. What command to run after a successful renewal (--reloadcmd), which only executes when a renewal actually takes place.
+
+How to Set Up acme.sh with --reloadcmd in ADT
+
+
+1. Initial Issue / Registration (Run Once During Build)
+
+When your build machine (or autoscaler bootstrap) issues or registers the certificate, pass --fullchain-file, --key-file, and --reloadcmd so acme.sh saves those paths permanently in ~/.acme.sh/${WEBSITE_URL}/${WEBSITE_URL}.conf:
+bash
+export CF_Token="`${HOME}/utilities/config/ExtractConfigValue.sh 'DNSSECURITYKEY'`" # Example for Cloudflare; acme.sh saves this to account.conf
+
+"${HOME}/.acme.sh/acme.sh" --issue \
+    --dns dns_cf \
+    -d "${WEBSITE_URL}" \
+    -d "*.${WEBSITE_URL}" \
+    --server letsencrypt \
+    --fullchain-file "${HOME}/ssl/live/${WEBSITE_URL}/fullchain.pem" \
+    --key-file "${HOME}/ssl/live/${WEBSITE_URL}/privkey.pem" \
+    --reloadcmd "${HOME}/utilities/security/OnSSLRenewed.sh"
+Use code with caution.
+(Note: If you use ZeroSSL instead of Let's Encrypt, pass --server zerossl.)
+
+2. Post-Renewal Hook (${HOME}/utilities/security/OnSSLRenewed.sh)
+
+Because --fullchain-file and --key-file already tell acme.sh to write directly to ${HOME}/ssl/live/${WEBSITE_URL}/, your --reloadcmd script only needs to fix file permissions, push to ADT's S3 datastore, and reload the local webserver (if running in dev mode):
+bash
+#!/bin/sh
+################################################################################
+# Target: ${HOME}/utilities/security/OnSSLRenewed.sh
+# Purpose: Executed automatically by acme.sh --reloadcmd upon successful renewal.
+################################################################################
+
+HOME="`/bin/cat /home/homedir.dat`"
+DATASTORE_OPS="${HOME}/services/datastore/operations"
+CONFIG_HELPER="${HOME}/utilities/config/ExtractConfigValue.sh"
+
+WEBSITE_URL="`${CONFIG_HELPER} 'WEBSITEURL'`"
+DNS_CHOICE="`${CONFIG_HELPER} 'DNSCHOICE'`"
+SSL_GENERATION_SERVICE="`${CONFIG_HELPER} 'SSLGENERATIONSERVICE'`"
+
+if [ "${SSL_GENERATION_SERVICE}" = "ZEROSSL" ]; then
+    SERVICE_TOKEN="zero"
+else
+    SERVICE_TOKEN="lets"
+fi
+
+WEBSITE_URL_CLEAN="`/bin/echo ${WEBSITE_URL} | /bin/sed 's/\./-/g'`"
+SSL_BUCKET="${WEBSITE_URL_CLEAN}-${DNS_CHOICE}-${SERVICE_TOKEN}-ssl"
+
+FULLCHAIN="${HOME}/ssl/live/${WEBSITE_URL}/fullchain.pem"
+PRIVKEY="${HOME}/ssl/live/${WEBSITE_URL}/privkey.pem"
+
+/bin/chmod 600 "${PRIVKEY}"
+
+# Replicate renewed files across all configured S3 regions
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${FULLCHAIN}" "" "distributed" "no"
+${DATASTORE_OPS}/PutToDatastore.sh "${SSL_BUCKET}" "${PRIVKEY}" "" "distributed" "no"
+
+# Reload webserver if this is a dev/standalone webserver node
+if [ -f /usr/sbin/nginx ] && /bin/systemctl is-active --quiet nginx; then
+    /usr/sbin/nginx -t && /bin/systemctl reload nginx
+elif [ -f /usr/sbin/apache2 ] && /bin/systemctl is-active --quiet apache2; then
+    /usr/sbin/apache2ctl configtest && /systemctl reload apache2
+elif [ -f /usr/sbin/lighttpd ] && /bin/systemctl is-active --quiet lighttpd; then
+    /usr/sbin/lighttpd -t -f /etc/lighttpd/lighttpd.conf && /bin/systemctl reload lighttpd
+fi
+Use code with caution.
+
+3. Ongoing Renewal Command (Autoscaler or Dev Webserver)
+
+Once ~/.acme.sh is synced from the build machine to your autoscaler (or dev webserver), your renewal trigger inside the S3-locked script reduces to a single clean command:
+bash
+"${HOME}/.acme.sh/acme.sh" --renew -d "${WEBSITE_URL}" --days 60 --home "${HOME}/.acme.sh"
+Use code with caution.
+(Note: In acme.sh, --days 60 means "renew when the certificate is 60 days old", which on a 90-day Let's Encrypt/ZeroSSL certificate triggers renewal when 30 days remain—the exact inverse of lego's --days 30 flag!)
+
+Crucial Gotcha When Moving ~/.acme.sh Between Machines
+
+In ADT, if the build machine issues the initial certificate and copies ~/.acme.sh to an autoscaler or dev webserver, make sure both machines use the exact same ${HOME} path (which ADT guarantees via /home/homedir.dat), because acme.sh hardcodes full file paths inside ~/.acme.sh/${WEBSITE_URL}/${WEBSITE_URL}.conf (Le_RealFullChainPath, Le_RealKeyPath, and Le_ReloadCmd).
+If you'd like me to provide the exact acme.sh DNS plugin name and credential variable for your setup (e.g., dns_cf, dns_dgon, dns_linode_v4, dns_vultr), let me know which DNS provider you use.
