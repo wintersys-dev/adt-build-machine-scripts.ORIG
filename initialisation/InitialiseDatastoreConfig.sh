@@ -158,7 +158,7 @@ then
         tmpl_file="${BUILD_HOME}/initialisation/datastore/configfiles/s3-cfg.tmpl"
         if [ ! -f "${tmpl_file}" ]
         then
-                status "Datastore template missing at ${tmpl_file}"  >&2
+                status "Datastore template missing at ${tmpl_file}" 
                 exit 1
         fi
 
