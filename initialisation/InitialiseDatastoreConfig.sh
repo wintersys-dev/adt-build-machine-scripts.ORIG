@@ -5,16 +5,9 @@
 #: Date:        30/11/2026
 #: Version:     1.0
 #:
-#: Usage:       InitialiseDatastoreConfig.sh [count]
-#:              InitialiseDatastoreConfig.sh <s3_access_key> [s3_secret_key] [s3_location] [s3_host_base] [count]
-#:              InitialiseDatastore.sh [-h|--help]
+#: Usage:       InitialiseDatastoreConfig.sh 
 #:
-#: Parameters:
-#:   $1         [Optional] Instance index integer (count) OR S3 access key override
-#:   $2         [Optional] S3 secret key override
-#:   $3         [Optional] S3 region/location override
-#:   $4         [Optional] S3 endpoint host base override
-#:   $5         [Optional] Instance index integer (count) when credentials are passed positionally
+#: Parameters:  Nonde
 #:
 #: Environment:
 #:   BUILD_HOME Root directory of the ADT build-machine scripts (resolved via /home/buildhome.dat)
@@ -97,37 +90,37 @@ primary_region="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" PRIMARY_R
 count="1"
 
 # Parse optional positional overrides
-if [ -n "${1}" ]
-then
-        case "${1}" in
-                *[!0-9]*)
-                        s3_access_key="${1}"
-                        ;;
-                *)
-                        count="${1}"
-                        ;;
-        esac
-fi
+#if [ -n "${1}" ]
+#then
+#        case "${1}" in
+#                *[!0-9]*)
+#                        s3_access_key="${1}"
+#                        ;;
+#                *)
+#                        count="${1}"
+#                        ;;
+#        esac
+#fi
 
-if [ -n "${2}" ]
-then
-        s3_secret_key="${2}"
-fi
+#if [ -n "${2}" ]
+#then
+#        s3_secret_key="${2}"
+#fi
 
-if [ -n "${3}" ]
-then
-        s3_location="${3}"
-fi
+#if [ -n "${3}" ]
+#then
+#        s3_location="${3}"
+#fi
 
-if [ -n "${4}" ]
-then
-        s3_host_base="${4}"
-fi
+#if [ -n "${4}" ]
+#then
+#        s3_host_base="${4}"
+#fi
 
-if [ -n "${5}" ]
-then
-        count="${5}"
-fi
+#if [ -n "${5}" ]
+#then
+#        count="${5}"
+#fi
 
 status ""
 status "##############################"
