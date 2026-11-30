@@ -133,25 +133,25 @@ if /bin/grep -q '^DATASTORETOOL:.*s3cmd' "${software_dat}"
 then
         if [ -z "${s3_access_key}" ]
         then
-                status "Couldn't find the access key for your datastore, can't go on without it, will have to exit" >&2
+                status "Couldn't find the access key for your datastore, can't go on without it, will have to exit" 
                 exit 1
         fi
 
         if [ -z "${s3_secret_key}" ]
         then
-                status "Couldn't find the secret key for your datastore, can't go on without it, will have to exit"  >&2
+                status "Couldn't find the secret key for your datastore, can't go on without it, will have to exit"  
                 exit 1
         fi
 
         if [ -z "${s3_location}" ]
         then
-                status "Couldn't find the location parameter for your datastore, can't go on without it, will have to exit"  >&2
+                status "Couldn't find the location parameter for your datastore, can't go on without it, will have to exit"  
                 exit 1
         fi
 
         if [ -z "${s3_host_base}" ]
         then
-                status "Couldn't find the hostbase parameter for your datastore, can't go on without it, will have to exit"  >&2
+                status "Couldn't find the hostbase parameter for your datastore, can't go on without it, will have to exit"  
                 exit 1
         fi
 
@@ -183,19 +183,19 @@ if /bin/grep -q '^DATASTORETOOL:.*s5cmd' "${software_dat}"
 then
         if [ -z "${s3_access_key}" ]
         then
-                status "Couldn't find the access key for your datastore, can't go on without it, will have to exit"  >&2
+                status "Couldn't find the access key for your datastore, can't go on without it, will have to exit"  
                 exit 1
         fi
 
         if [ -z "${s3_secret_key}" ]
         then
-                status "Couldn't find the secret key for your datastore, can't go on without it, will have to exit"  >&2
+                status "Couldn't find the secret key for your datastore, can't go on without it, will have to exit"  
                 exit 1
         fi
 
         if [ -z "${s3_host_base}" ]
         then
-                status "Couldn't find the hostbase parameter for your datastore, can't go on without it, will have to exit"  >&2
+                status "Couldn't find the hostbase parameter for your datastore, can't go on without it, will have to exit"  
                 exit 1
         fi
 
