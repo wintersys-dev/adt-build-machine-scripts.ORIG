@@ -108,14 +108,14 @@ BUILD_HOME="/home/${BUILDMACHINE_USER}/adt-build-machine-scripts"
 
 /bin/sed -i "s/^GITBRANCH:.*/GITBRANCH:${git_branch}/g" ${BUILD_HOME}/configuration/software.dat
 
-#Set up anything that we would like to set for the code editors we are using
-${BUILD_HOME}/initialisation/InitialiseEditor.sh
-
 
 /usr/bin/find /home/${BUILDMACHINE_USER} -type d -exec chmod 755 {} \;
 /usr/bin/find /home/${BUILDMACHINE_USER} -type f -exec chmod 744 {} \;
 
 /bin/sh ${BUILD_HOME}/helpers/services/RunServiceCommand.sh ssh restart
+
+#Set up anything that we would like to set for the code editors we are using
+${BUILD_HOME}/initialisation/InitialiseEditor.sh
 
 if ( [ ! -d ${BUILD_HOME}/runtime ] )
 then
