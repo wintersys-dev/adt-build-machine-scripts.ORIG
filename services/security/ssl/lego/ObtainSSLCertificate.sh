@@ -3,7 +3,7 @@
 #: Purpose:     Issues an SSL/TLS certificate via the lego ACME client using DNS-01 challenges on the build machine.
 #: Author:      Peter Winter
 #: Date:        26/11/2026
-#: Version:     2.0
+#: Version:     1.0
 #:
 #: Usage:       ObtainSSLCertificate.sh [website_url] [auth: yes|no] [dest_cert] [dest_key]
 #:              ObtainSSLCertificate.sh [-h|--help]
@@ -214,13 +214,15 @@ then
 
                 set +e
                 /usr/bin/lego run --path "${lego_dir}" \
-                        --email "${DNS_USERNAME}" \
-                        --domains "${WEBSITE_URL}" \
-                        --dns "${DNS_CHOICE}" \
-                        ${url_server} \
-                        --cert.timeout 120 \
-                        --dns.resolvers '1.1.1.1:53,8.8.8.8:53' \
-                        --accept-tos
+                --email "${DNS_USERNAME}" \
+                --domains "${WEBSITE_URL}" \
+                --dns "${DNS_CHOICE}" \
+                ${url_server} \
+                --cert.timeout 120 \
+                --dns.resolvers 1.1.1.1:53 \
+                --dns.resolvers 8.8.8.8:53 \
+                --accept-tos 
+                
                 lego_exit="$?"
                 set -e
 
