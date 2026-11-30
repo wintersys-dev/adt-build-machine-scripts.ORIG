@@ -95,9 +95,6 @@ BUILD_HOME="/home/${BUILDMACHINE_USER}/adt-build-machine-scripts"
 
 /bin/sh ${BUILD_HOME}/helpers/services/RunServiceCommand.sh ssh restart
 
-#Set up anything that we would like to set for the code editors we are using
-${BUILD_HOME}/initialisation/InitialiseEditor.sh
-
 if ( [ ! -d ${BUILD_HOME}/runtime ] )
 then
 	/bin/mkdir -p ${BUILD_HOME}/runtime
@@ -117,6 +114,9 @@ then
 	export DATABASE_DBaaS_INSTALLATION_TYPE="${DATABASE_DBAAS_INSTALLATION_TYPE}"
 	unset DATABASE_DBAAS_INSTALLATION_TYPE
 fi
+
+#Set up anything that we would like to set for the code editors we are using
+${BUILD_HOME}/initialisation/InitialiseEditor.sh
 
 /bin/sh ${BUILD_HOME}/installation/InstallFirewall.sh "`/bin/cat /etc/issue | /usr/bin/tr '[:upper:]' '[:lower:]' | /bin/egrep -o '(ubuntu|debian)'`"
 ${BUILD_HOME}/services/security/firewall/InitialiseFirewall.sh 
