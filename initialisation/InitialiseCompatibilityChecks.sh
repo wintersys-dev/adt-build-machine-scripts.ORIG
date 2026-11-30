@@ -1,11 +1,11 @@
 #!/bin/sh
-#: Name:        PerformMachineChecks.sh
+#: Name:        InitialiseCompatibilityChecks.sh
 #: Purpose:     Validates that the build machine meets architecture (64-bit) and privilege (root) prerequisites.
 #: Author:      Peter Winter
 #: Date:        30/11/2026
 #: Version:     1.0
 #:
-#: Usage:       PerformMachineChecks.sh [-h|--help]
+#: Usage:       InitialiseCompatibilityChecks.sh [-h|--help]
 #:
 #: Parameters:
 #:   None
