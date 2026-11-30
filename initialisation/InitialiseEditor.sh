@@ -66,9 +66,9 @@ then
         cd "${BUILD_HOME}"
 fi
 
-status () {
-        "${BUILD_HOME}/helpers/services/LogStatusMessages.sh" "${1}"
-}
+#status () {
+#        "${BUILD_HOME}/helpers/services/LogStatusMessages.sh" "${1}"
+#}
 
 vimrc_file="/root/.vimrc-adt"
 bashrc_file="/root/.bashrc"
