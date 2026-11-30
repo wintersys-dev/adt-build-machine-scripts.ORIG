@@ -1,0 +1,43 @@
+Supporting an optional "control-plane-only" autoscaler in development mode (with scaling disabled) is actually an ideal architecture—it eliminates environment drift between development and production.
+By allowing a developer to toggle whether an autoscaler exists in DEVELOPMENT=1 (e.g., NOAUTOSCALERS=0 with scaling actions suppressed), you keep the exact same security boundary and renewal pipeline across every environment:
+• When NOAUTOSCALERS=0 (Dev or Prod): The autoscaler owns SSL renewal and DNS API keys, even if its scaling loop is paused (DEVELOPMENT=1 or DISABLE_AUTOSCALING=1). The webserver stays a pure consumer.
+• When NOAUTOSCALERS=1 (Minimal Dev / Single-VM): No autoscaler exists, so the webserver seamlessly falls back to renewing its own certificate.
+
+1. How to Decouple "Autoscaler Existence" from "Scaling Actions" in ADT
+
+In ADT, you only need two small adjustments to support a "renewal-only" autoscaler in development mode:
+1. Allow Autoscaler Provisioning in Development Mode (adt-build-machine-scripts):
+In your build script, gate autoscaler creation solely on NOAUTOSCALERS != "1" rather than blocking it whenever DEVELOPMENT="1".
+2. Suppress Scaling Loops on the Autoscaler (adt-autoscaler-scripts):
+Inside the autoscaler's scaling script (e.g., PerformScaling.sh or MonitorWebservers.sh), add an early exit when DEVELOPMENT="1" (or a dedicated flag like AUTOSCALINGENABLED="0"), while leaving the SSL renewal cron (RenewSSLCertificates.sh) enabled. That way, the dev autoscaler boots, sits idle at zero scaling activity, and quietly handles SSL renewals.
+
+2. Simplified Role Detection for the Webserver
+
+Notice that with this design, the webserver no longer cares whether it is in DEVELOPMENT or PRODUCTION mode. Its only question is: "Does an autoscaler exist in this deployment?" (NOAUTOSCALERS).
+Update the Phase 2 condition in ManageWebserverSSL.sh to check only NOAUTOSCALERS:
+bash
+# ==============================================================================
+# PHASE 2: STANDALONE PRODUCER FALLBACK (Only when NO autoscalers were built)
+# ==============================================================================
+if [ "${NO_AUTOSCALERS}" = "1" ]; then
+    LOCAL_REMAINING="`get_cert_remaining_seconds "${FULLCHAIN}"`"
+
+    if [ "${LOCAL_REMAINING}" -le "${RENEW_THRESHOLD}" ]; then
+        /bin/sh "${HOME}/utilities/security/PullAcmeStateFromDatastore.sh"
+        "${HOME}/.acme.sh/acme.sh" --renew -d "${WEBSITE_URL}" --days 60 --home "${HOME}/.acme.sh"
+    fi
+fi
+Use code with caution.
+
+Summary Matrix Across All 3 Deployment Modes
+
+
+Deployment Mode	DEVELOPMENT	NOAUTOSCALERS	Autoscaler Scaling Loop	SSL Renewal Owner (acme.sh + DNS Keys)	Webserver Role
+Standard Production	0	0	Active	Autoscaler(s)	Consumer + Live TLS Probe
+Dev w/ Control-Plane Autoscaler	1	0	Paused	Autoscaler	Consumer + Live TLS Probe
+Minimal Single-Node Dev	1	1	N/A (No Autoscaler)	Webserver (Fallback)	Producer + Consumer + Probe
+
+
+Key Benefit for Developers
+
+This gives developers a realistic staging/dev parity option: if they want to test your exact production SSL renewal and S3 distribution pipeline without risking accidental VM scale-outs racking up cloud bills, they simply set DEVELOPMENT="1" and NOAUTOSCALERS="0".
