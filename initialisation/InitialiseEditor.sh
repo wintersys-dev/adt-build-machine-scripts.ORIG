@@ -75,7 +75,8 @@ bashrc_file="/root/.bashrc"
 
 if [ ! -f "${vimrc_file}" ]
 then
-        status "Creating custom ADT Vim configuration at ${vimrc_file}"
+      #  status "Creating custom ADT Vim configuration at ${vimrc_file}"
+      /bin/echo "Creating custom ADT Vim configuration at ${vimrc_file}"
 
         /bin/cat << 'EOF' > "${vimrc_file}"
 color elflord
@@ -99,6 +100,7 @@ EOF
         fi
 else
         status "Custom ADT Vim configuration already present at ${vimrc_file}, skipping"
+        /bin/echo "Custom ADT Vim configuration already present at ${vimrc_file}, skipping"
 fi
 
 exit 0
