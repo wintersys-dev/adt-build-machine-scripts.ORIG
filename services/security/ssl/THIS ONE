@@ -134,3 +134,24 @@ Why This Is Much Cleaner
 • Zero credential handling: All DBUSERNAME, DBPASSWORD, DBIDENTIFIER, SSL/TLS flags, and DBaaS port resolution stay encapsulated inside ConnectToRemoteMYSQLDB.sh and ConnectToRemotePostgresDB.sh.
 • Output-format agnostic: Stripping whitespace/ASCII table characters (tr -d ' |+-' | grep -x '1') ensures it parses reliably regardless of whether your ADT fork invokes mysql with -N -s or standard tabular output. [1] (https://www.wintersys-initiatives.uk/Agile%20Deployment%20Toolkit/Deployment/ConnectingToCurrentDatabase)
 If you run this script from a database node itself in single-node or local-DB configurations, let me know if you also want it to fall back to ConnectToMySQLDB.sh / ConnectToPostgresDB.sh when ConnectToRemote*DB.sh isn't present on that machine type.
+
+
+Yes—keeping database access completely blocked from the autoscalers is more secure, and it aligns cleanly with the webserver-elected locking architecture you just settled on.
+
+Why Blocking DB Access on Autoscalers Improves Security
+
+1. Zero Data-Plane Blast Radius: An autoscaler only needs cloud provider API credentials (to spin VMs up and down). If an autoscaler is ever compromised, blocking its IP at the database firewall ensures an attacker cannot read, dump, or corrupt your production application database (DBNAME).
+2. Smaller Network Attack Surface: Fewer firewall rules and fewer trusted source IPs to maintain or clean up when autoscalers are rebuilt or replaced.
+3. No Need for It Anyway: Because webservers already require database access to serve the application—and your ManageTaskLock.sh design elects a single webserver to run backups and SSL renewals—the autoscaler has zero operational need to talk to the database.
+
+Clean Separation of Duties Across Tiers
+
+
+Tier	Network / Credential Access	Responsibilities
+Autoscaler	Cloud API only (No DB access, No DNS keys)	Monitors load/health and provisions or terminates webserver VMs
+Webservers	Database (DBNAME + adt_ops) + S3 Datastore + DNS API key	Serves app; elects 1 leader via ManageTaskLock.sh to run backups & SSL renewals; syncs certs via SyncSSL.sh
+Database	Accepts connections only from Webserver IPs	Stores application data (DBNAME) and cluster task locks (adt_ops)
+
+Keeping the autoscaler strictly isolated to cloud infrastructure orchestration gives you strong defense-in-depth with zero extra scripts to maintain.
+If you're ready to wrap this into your repository, let me know if you want a final checklist showing where each of the three files (adt_ops init SQL, ManageTaskLock.sh, and the updated SSL/backup hooks) sits across adt-database-scripts and adt-webserver-scripts.
+
