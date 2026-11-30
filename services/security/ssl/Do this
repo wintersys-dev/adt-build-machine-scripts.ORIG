@@ -1,0 +1,138 @@
+Creating adt_task_locks during database initialization is cleaner, faster, and enforces proper least-privilege separation.
+Removing CREATE TABLE IF NOT EXISTS from ManageTaskLock.sh eliminates an unnecessary DDL round-trip on every cron invocation and avoids requiring CREATE privileges for the runtime database user (which only needs SELECT, INSERT, UPDATE, and DELETE on adt_task_locks).
+
+1. Database Initialization SQL
+
+Add this statement to your database bootstrap/schema initialization routine (e.g., inside adt-database-scripts where initial application tables are provisioned):
+sql
+-- Works identically in both MariaDB/MySQL and PostgreSQL
+CREATE TABLE IF NOT EXISTS adt_task_locks (
+    task_name VARCHAR(128) PRIMARY KEY,
+    locked_by VARCHAR(255) NOT NULL,
+    expires_at BIGINT NOT NULL
+);
+Use code with caution.
+
+2. Streamlined ManageTaskLock.sh (DML-Only)
+
+With table creation moved to database initialization, ManageTaskLock.sh shrinks to a single atomic query per call:
+sh
+#!/bin/sh
+################################################################################
+# Description: Atomic distributed task lock using pre-initialized adt_task_locks.
+# Usage:
+#   Acquire: ./ManageTaskLock.sh acquire "<task_name>" [ttl_seconds]
+#   Release: ./ManageTaskLock.sh release "<task_name>"
+################################################################################
+
+ACTION="$1"
+TASK_NAME="$2"
+TTL="${3:-900}"
+
+if [ -z "${ACTION}" ] || [ -z "${TASK_NAME}" ]; then
+    /bin/echo "Usage: $0 <acquire|release> <task_name> [ttl_seconds]" >&2
+    exit 2
+fi
+
+HOME="`/bin/cat /home/homedir.dat`"
+CONFIG="${HOME}/utilities/config/ExtractConfigValue.sh"
+NODE_ID="`/bin/hostname`"
+
+DB_USER="`${CONFIG} 'DBUSERNAME'`"
+DB_PASS="`${CONFIG} 'DBPASSWORD'`"
+DB_NAME="`${CONFIG} 'DBNAME'`"
+DB_HOST="`${CONFIG} 'DBIDENTIFIER'`"
+DB_PORT="`${CONFIG} 'DBPORT'`"
+DB_TYPE="`${CONFIG} 'DATABASEINSTALLATIONTYPE'`"
+DB_DBAAS_TYPE="`${CONFIG} 'DATABASEDBaaSINSTALLATIONTYPE'`"
+
+[ -z "${DB_HOST}" ] && DB_HOST="127.0.0.1"
+SAFE_TASK="`/bin/echo "${TASK_NAME}" | /bin/sed 's/[^a-zA-Z0-9_.-]/_/g'`"
+
+if /bin/echo "${DB_TYPE} ${DB_DBAAS_TYPE}" | /bin/grep -qi "postgres"; then
+    [ -z "${DB_PORT}" ] && DB_PORT="5432"
+    if [ "${ACTION}" = "acquire" ]; then
+        WON="`PGPASSWORD="${DB_PASS}" /usr/bin/psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -t -A -q -c "
+            WITH upserted AS (
+                INSERT INTO adt_task_locks (task_name, locked_by, expires_at)
+                VALUES ('${SAFE_TASK}', '${NODE_ID}', EXTRACT(EPOCH FROM NOW())::BIGINT + ${TTL})
+                ON CONFLICT (task_name) DO UPDATE
+                    SET locked_by = EXCLUDED.locked_by,
+                        expires_at = EXCLUDED.expires_at
+                    WHERE adt_task_locks.expires_at < EXTRACT(EPOCH FROM NOW())::BIGINT
+                RETURNING locked_by
+            )
+            SELECT COUNT(*) FROM upserted WHERE locked_by = '${NODE_ID}';"`"
+        [ "${WON}" = "1" ] && exit 0 || exit 1
+    elif [ "${ACTION}" = "release" ]; then
+        PGPASSWORD="${DB_PASS}" /usr/bin/psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -q -c \
+            "DELETE FROM adt_task_locks WHERE task_name = '${SAFE_TASK}' AND locked_by = '${NODE_ID}';"
+        exit 0
+    fi
+else
+    [ -z "${DB_PORT}" ] && DB_PORT="3306"
+    if [ "${ACTION}" = "acquire" ]; then
+        WON="`MYSQL_PWD="${DB_PASS}" /usr/bin/mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${DB_USER}" "${DB_NAME}" -N -s -e "
+            INSERT INTO adt_task_locks (task_name, locked_by, expires_at)
+            VALUES ('${SAFE_TASK}', '${NODE_ID}', UNIX_TIMESTAMP() + ${TTL})
+            ON DUPLICATE KEY UPDATE
+                locked_by = IF(expires_at < UNIX_TIMESTAMP(), VALUES(locked_by), locked_by),
+                expires_at = IF(expires_at < UNIX_TIMESTAMP(), VALUES(expires_at), expires_at);
+            SELECT COUNT(*) FROM adt_task_locks
+            WHERE task_name = '${SAFE_TASK}' AND locked_by = '${NODE_ID}' AND expires_at >= UNIX_TIMESTAMP();"`"
+        [ "${WON}" = "1" ] && exit 0 || exit 1
+    elif [ "${ACTION}" = "release" ]; then
+        MYSQL_PWD="${DB_PASS}" /usr/bin/mysql -h "${DB_HOST}" -P "${DB_PORT}" -u "${DB_USER}" "${DB_NAME}" -e \
+            "DELETE FROM adt_task_locks WHERE task_name = '${SAFE_TASK}' AND locked_by = '${NODE_ID}';"
+        exit 0
+    fi
+fi
+Use code with caution.
+
+One Deployment Note for Existing Databases
+
+If you ever deploy updated webserver scripts against an existing database snapshot or pre-existing DBaaS instance that was initialized before this table was added, make sure your DB restore/migration script also runs that CREATE TABLE IF NOT EXISTS adt_task_locks ... statement once so ManageTaskLock.sh doesn't fail on a missing table.
+If you'd like to wire ManageTaskLock.sh directly into your SSL renewal or ADT backup scripts next, let me know which script you want to update first and I can show the exact integration lines.
+
+The cleanest way to keep adt_task_locks out of application backups is to isolate it in a dedicated adt_ops database (or schema), rather than storing it inside your application's DBNAME.
+If you put adt_task_locks inside the same database as Joomla, WordPress, Drupal, or Moodle, every mysqldump / pg_dump backup script has to explicitly remember --ignore-table, and restoring a backup onto a dev/staging environment risks overwriting or importing stale cluster lock rows.
+
+Option 1: Separate adt_ops Database (Recommended — Zero Backup Filter Changes)
+
+Create a dedicated, lightweight database (e.g., adt_ops) on the same DB instance during database initialization and grant your existing DBUSERNAME full privileges on it:
+sql
+-- MariaDB / MySQL
+CREATE DATABASE IF NOT EXISTS adt_ops;
+GRANT ALL PRIVILEGES ON adt_ops.* TO 'your_db_user'@'%';
+CREATE TABLE IF NOT EXISTS adt_ops.adt_task_locks (
+    task_name VARCHAR(128) PRIMARY KEY,
+    locked_by VARCHAR(255) NOT NULL,
+    expires_at BIGINT NOT NULL
+);
+
+-- PostgreSQL (run while connected to postgres/default DB)
+CREATE DATABASE adt_ops;
+-- Then connect to adt_ops:
+CREATE TABLE IF NOT EXISTS adt_task_locks (
+    task_name VARCHAR(128) PRIMARY KEY,
+    locked_by VARCHAR(255) NOT NULL,
+    expires_at BIGINT NOT NULL
+);
+Use code with caution.
+Then in ManageTaskLock.sh, hardcode DB_NAME="adt_ops" instead of reading ${CONFIG} 'DBNAME'. Because ADT's database backup script (BackupDatabase.sh) only dumps ${DBNAME} (your CMS/application database), adt_ops is automatically excluded from every backup and restore without touching a single dump flag.
+
+Option 2: Keep It in DBNAME, Exclude via --ignore-table / --exclude-table
+
+If your managed DBaaS plan restricts you to a single database (DBNAME), keep adt_task_locks inside ${DBNAME} and add the native exclusion flag to your mysqldump / pg_dump command in ADT's database backup script:
+• MariaDB / MySQL (mysqldump):sh
+mysqldump ... --ignore-table="${DB_NAME}.adt_task_locks" "${DB_NAME}"
+Use code with caution.
+• PostgreSQL (pg_dump):sh
+pg_dump ... --exclude-table="adt_task_locks" "${DB_NAME}"
+Use code with caution.
+
+Why Option 1 is Cleaner
+
+With Option 1, your application database remains 100% pure CMS/application data—you can drop, restore, or clone DBNAME freely during development or disaster recovery without ever breaking or re-creating adt_task_locks.
+If you are using a managed DBaaS provider (like DigitalOcean Managed Databases, Linode, Vultr, or AWS RDS) where creating a second database might require an API/CLI call during provisioning, let me know which database engine and host you use and I can confirm whether CREATE DATABASE adt_ops works directly via SQL or needs a --ignore-table flag instead.
+
