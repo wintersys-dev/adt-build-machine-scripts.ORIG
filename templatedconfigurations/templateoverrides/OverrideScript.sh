@@ -114,9 +114,6 @@ BUILD_HOME="/home/${BUILDMACHINE_USER}/adt-build-machine-scripts"
 
 /bin/sh ${BUILD_HOME}/helpers/services/RunServiceCommand.sh ssh restart
 
-#Set up anything that we would like to set for the code editors we are using
-${BUILD_HOME}/initialisation/InitialiseEditor.sh
-
 if ( [ ! -d ${BUILD_HOME}/runtime ] )
 then
 	/bin/mkdir -p ${BUILD_HOME}/runtime
@@ -128,6 +125,9 @@ if ( [ "${BUILD_IDENTIFIER}" != "" ] )
 then
 	/bin/echo ${BUILD_IDENTIFIER} > ${BUILD_HOME}/runtime/ACTIVE_BUILD_IDENTIFIER
 fi
+
+#Set up anything that we would like to set for the code editors we are using
+${BUILD_HOME}/initialisation/InitialiseEditor.sh
 
 /bin/sh ${BUILD_HOME}/installation/InstallFirewall.sh "`/bin/cat /etc/issue | /usr/bin/tr '[:upper:]' '[:lower:]' | /bin/egrep -o '(ubuntu|debian)'`"
 ${BUILD_HOME}/services/security/firewall/InitialiseFirewall.sh 
