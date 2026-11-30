@@ -1,0 +1,30 @@
+Yes—if the option is framed as "an autoscaler that doesn't autoscale," developers will inevitably find it contradictory and wonder if something is broken.
+In Wintersys ADT, the machine is called an autoscaler because historically that was its primary job. When you put SSL renewals, DNS updates, or cluster orchestration on it, it is really acting as a control-plane / management node—but renaming the entire repository (adt-autoscaler-scripts) just for clarity would create massive churn.
+Instead, you can eliminate the confusion cleanly at the configuration and UX layer without renaming your repos:
+
+1. Frame the Flag Around Capabilities, Not Contradictions
+
+Instead of telling developers "turn on the autoscaler and turn off autoscaling", expose explicit, self-explanatory template variables in your ADT build config:
+• BUILD_CONTROL_PLANE="1" (or keep NOAUTOSCALERS="0" under the hood for backward compatibility, while documenting it as the management/control node).
+• ENABLE_DYNAMIC_SCALING="0" (defaults to 0 in DEVELOPMENT=1 and 1 in PRODUCTION=1).
+When a developer reads a template file that says:
+bash
+DEVELOPMENT="1"
+ENABLE_DYNAMIC_SCALING="0"   # Keeps VM count fixed in dev (no surprise cloud bills)
+Use code with caution.
+it immediately makes intuitive sense—they see why the node exists (running background cluster tasks like SSL renewals) and why it isn't spinning up extra webservers.
+
+2. Surface Status Clearly in Logs & MOTD
+
+Confusion usually happens when a developer SSHs into the dev autoscaler, sees zero scaling activity, and assumes the cron job crashed. Solve that with two tiny touches:
+• Log a clear startup/cron message: When PerformScaling.sh exits early in dev mode, write a one-line status to /var/log/syslog or the autoscaler log:
+[INFO] Dynamic scaling paused (DEVELOPMENT=1). Node operating in control-plane mode (SSL/housekeeping active).
+• Update /etc/motd on boot: Print a two-line banner when someone logs into the box:text
+ADT Node Role : Control Plane / Autoscaler (DEVELOPMENT MODE)
+Scaling State : PAUSED (SSL Renewal & Cluster Housekeeping ACTIVE)
+Use code with caution.
+
+3. Keep the Default Dev Path Zero-Friction
+
+Make NOAUTOSCALERS="1" (single-node dev where the webserver handles its own fallback renewal) the default for quick dev builds, and treat the control-plane autoscaler as an opt-in flag (DEV_USE_CONTROL_PLANE="1") when a developer specifically wants production parity or plans to leave a dev environment running past 60 days. That way, casual dev builds stay fast and cheap, while long-lived staging/dev environments get full production SSL behavior with zero confusion.
+If you'd like, I can show you the exact template variable mapping block for adt-build-machine-scripts so existing ADT templates using NOAUTOSCALERS continue working without breaking backward compatibility while supporting the clearer dev flags.
