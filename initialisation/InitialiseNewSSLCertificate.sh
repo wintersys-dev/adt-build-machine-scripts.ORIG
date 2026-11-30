@@ -161,9 +161,9 @@ then
         status "Checking that current certificate is not expired"
         if [ -s "${fullchain_file}" ] && [ -s "${privkey_file}" ]
         then
-                # openssl x509 -checkend 604800 exits non-zero if certificate expires within 7 days (604800s)
+                # openssl x509 -checkend 604800 exits non-zero if certificate expires within 30 days (2592000s)
                 set +e
-                /usr/bin/openssl x509 -checkend 604800 -noout -in "${fullchain_file}" >/dev/null 2>&1
+                /usr/bin/openssl x509 -checkend 2592000 -noout -in "${fullchain_file}" >/dev/null 2>&1
                 cert_valid="$?"
                 set -e
 
