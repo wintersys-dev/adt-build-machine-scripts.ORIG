@@ -83,7 +83,13 @@ then
 fi
 
 action="${1}"
-cache_root="${BUILD_HOME}/runtime/datastore_cache"
+
+# Resolve CLOUDHOST and BUILD_IDENTIFIER for build-scoped runtime isolation
+CLOUDHOST="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" CLOUDHOST)"
+BUILD_IDENTIFIER="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" BUILD_IDENTIFIER)"
+
+cache_root="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache"
+
 
 if [ "${action}" = "flush" ]
 then
