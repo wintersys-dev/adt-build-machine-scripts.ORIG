@@ -2,34 +2,11 @@
 #: Name:        PutToDatastore.sh
 #: Purpose:     Resolves target S3 bucket naming topologies by classification and uploads a local file or directory locally or across distributed nodes.
 #: Author:      Peter Winter
-#: Date:        16/11/2026
+#: Date:        01/12/2026
 #: Version:     1.0
 #:
 #: Usage:       PutToDatastore.sh <bucket_type> <file_to_put> <place_to_put> <mode> <delete> [additional_specifier]
 #:              PutToDatastore.sh [-h|--help]
-#:
-#: Parameters:
-#:   $1         [Required] Target bucket classification type (e.g., ssl, config, asset, backup-web, backup-db, ad-hoc)
-#:   $2         [Required] Local source file or directory path to upload
-#:   $3         [Required] Target destination path within the bucket ("root" maps to the bucket root)
-#:   $4         [Required] Execution topology mode ("local" or "distributed")
-#:   $5         [Required] Flag ("true"/"false" or "1"/"0") to delete the local source file after upload
-#:   $6         [Optional] Contextual tracking suffix or explicit bucket name for "ad-hoc" mode
-#:
-#: Environment:
-#:   BUILD_HOME Resolved automatically from /home/buildhome.dat
-#:
-#: Dependencies:
-#:   - /home/buildhome.dat
-#:   - ${BUILD_HOME}/configuration/software.dat
-#:   - LogStatusMessages.sh
-#:   - GetVariableValue.sh
-#:   - ${BUILD_HOME}/services/datastore/operations/<datastore_tool>/PerformPutToDatastore.sh
-#:   - External binaries: cat, echo, grep, cut, sed, awk, fold, head, tr, wc
-#:
-#: Exit Codes:
-#:   0          Datastore object target resolution and upload completed successfully
-#:   1          Missing configuration, invalid arguments, unsupported bucket/mode, or upload failure
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -91,7 +68,7 @@ then
         exit 1
 fi
 
-work_area="${HOME}/runtime/datastore_workarea"
+work_area="${BUILD_HOME}/runtime/datastore_workarea"
 if [ ! -d "${work_area}" ]
 then
         /bin/mkdir -p "${work_area}"
@@ -164,6 +141,21 @@ then
         exit 1
 fi
 
+# Update local cache before upload driver potentially removes source file
+cache_script="${BUILD_HOME}/services/datastore/operations/DatastoreCache.sh"
+if [ -x "${cache_script}" ] && [ -f "${file_to_put_with_path}" ]
+then
+        clean_place="${place_to_put%/}"
+        obj_name="$(/usr/bin/basename "${file_to_put_with_path}")"
+        if [ -n "${clean_place}" ]
+        then
+                target_key="${clean_place}/${obj_name}"
+        else
+                target_key="${obj_name}"
+        fi
+        "${cache_script}" set "${bucket_type}" "${target_key}" "${file_to_put_with_path}" "${additional_specifier}" || true
+fi
+
 # Count the number of pipe-delimited S3 providers configured
 pipe_count="$(/bin/echo "${S3_ACCESS_KEY}" | /usr/bin/grep -Fo '|' | /usr/bin/wc -l || true)"
 no_tokens=$((pipe_count + 1))
@@ -188,4 +180,5 @@ fi
 
 status "Success! Completed datastore upload for '${file_to_put_with_path}' to '${target_destination}'." "no"
 exit 0
+
 
