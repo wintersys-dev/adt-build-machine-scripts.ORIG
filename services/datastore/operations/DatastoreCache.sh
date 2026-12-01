@@ -1,9 +1,9 @@
 #!/bin/sh
 #: Name:        DatastoreCache.sh
-#: Purpose:     Lightweight local filesystem cache with stale-if-error resilience for the "config" datastore bucket on the Wintersys build machine.
+#: Purpose:     Lightweight local filesystem cache with stale-if-error resilience for the "config" datastore bucket.
 #: Author:      Peter Winter
 #: Date:        01/12/2026
-#: Version:     1.4
+#: Version:     1.0
 #:
 #: Usage:       DatastoreCache.sh get <bucket_type> <key> <dest_dir> [additional_specifier]
 #:              DatastoreCache.sh stale-get <bucket_type> <key> <dest_dir> [additional_specifier]
@@ -12,22 +12,25 @@
 #:              DatastoreCache.sh stale-list <bucket_type> <prefix> [additional_specifier]
 #:              DatastoreCache.sh set-list <bucket_type> <prefix> <list_file> [additional_specifier]
 #:              DatastoreCache.sh invalidate <bucket_type> <key> [additional_specifier]
+#:              DatastoreCache.sh flush-bucket <bucket_type> [additional_specifier]
 #:              DatastoreCache.sh flush
 #:              DatastoreCache.sh [-h|--help]
 #:
 #: Parameters:
-#:   $1         [Required] Action: get | stale-get | set | list | stale-list | set-list | invalidate | flush
+#:   $1         [Required] Action: get | stale-get | set | list | stale-list | set-list | invalidate | flush-bucket | flush
 #:   $2         [Required] Datastore bucket type (caching activates strictly when "config")
-#:   $3         [Required] Object key or prefix
+#:   $3         [Optional] Object key/prefix (or additional_specifier when action is flush-bucket)
 #:   $4         [Optional] Destination directory (get/stale-get), local file (set/set-list), or specifier
 #:   $5         [Optional] Additional bucket specifier for multi-site/distributed scoping
 #:
 #: Environment:
-#:   BUILD_HOME          Resolved automatically from /home/buildhome.dat (or /home/homedir.dat fallback)
+#:   BUILD_HOME          Resolved automatically from /home/buildhome.dat
 #:   DATASTORE_NO_CACHE  Set to "1" to bypass fresh cache reads completely
 #:
 #: Dependencies:
 #:   - /home/buildhome.dat
+#:   - ${BUILD_HOME}/helpers/services/GetVariableValue.sh
+#:   - ${BUILD_HOME}/helpers/services/LogStatusMessages.sh
 #:   - External binaries: cat, echo, grep, cut, sed, date, stat, mkdir, cp, mv, rm, chmod, basename
 #:
 #: Exit Codes:
@@ -48,20 +51,34 @@
 # along with The Agile Deployment Toolkit.  If not, see <http://gnu.org>.
 ####################################################################################
 
-#set -x
+# Exit immediately if any command exits with a non-zero status
+set -e
 
+# Render self-extracting help documentation when -h or --help is supplied
 if [ "${1}" = "-h" ] || [ "${1}" = "--help" ]
 then
         /usr/bin/grep '^#:' "$0" | /usr/bin/cut -c 4-
         exit 0
 fi
 
-# Resolve the build machine root directory from /home/buildhome.dat
+# Resolve the toolkit root directory from the system tracking file
 if [ -r /home/buildhome.dat ]
 then
         BUILD_HOME="$(/bin/cat /home/buildhome.dat)"
 else
-        /bin/echo "Error: Application root configuration file missing at /home/buildhome.dat" >&2
+        /bin/echo "Application root configuration file missing at /home/buildhome.dat" >&2
+        exit 1
+fi
+
+# Route status log entries to the centralized logging utility
+status()
+{
+        "${BUILD_HOME}/helpers/services/LogStatusMessages.sh" "${1}" "${2}" 2>/dev/null || true
+}
+
+if [ -z "${1}" ]
+then
+        status "Error: Action argument (<get|stale-get|set|list|stale-list|set-list|invalidate|flush-bucket|flush>) expected."
         exit 1
 fi
 
@@ -75,44 +92,51 @@ then
 fi
 
 bucket_type="${2}"
-key="${3}"
 
 # Strictly cache only the "config" bucket; everything else passes straight through
-if [ "${bucket_type}" != "config" ] || [ -z "${key}" ]
+if [ "${bucket_type}" != "config" ]
 then
         exit 1
 fi
 
-# Determine specifier for path isolation
+# Determine key and specifier for path isolation
 case "${action}" in
         get|stale-get|set|set-list)
+                key="${3}"
                 arg4="${4}"
                 specifier="${5}"
+                [ -n "${key}" ] || exit 1
                 ;;
         list|stale-list|invalidate)
+                key="${3}"
                 specifier="${4}"
+                [ -n "${key}" ] || exit 1
+                ;;
+        flush-bucket)
+                specifier="${3}"
                 ;;
         *)
                 exit 1
                 ;;
 esac
 
-# Isolate caches per active deployment domain (WEBSITEURL) when no explicit specifier is given
+# Isolate caches per active deployment domain (WEBSITE_URL) when no explicit specifier is given
 if [ -z "${specifier}" ]
 then
-        if [ -x "${BUILD_HOME}/utilities/config/ExtractConfigValue.sh" ]
-        then
-                specifier="$("${BUILD_HOME}/utilities/config/ExtractConfigValue.sh" 'WEBSITEURL' 2>/dev/null || true)"
-        fi
-        if [ -z "${specifier}" ]
-        then
-                specifier="default"
-        fi
+        WEBSITE_URL="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" WEBSITE_URL 2>/dev/null || true)"
+        specifier="${WEBSITE_URL:-default}"
 fi
 
 safe_spec="$(/bin/echo "${specifier}" | /bin/sed 's/[^a-zA-Z0-9_.-]/_/g')"
-safe_key="$(/bin/echo "${key}" | /bin/sed 's/[^a-zA-Z0-9_.-]/_/g')"
 bucket_cache_dir="${cache_root}/${bucket_type}/${safe_spec}"
+
+if [ "${action}" = "flush-bucket" ]
+then
+        /bin/rm -rf "${bucket_cache_dir}"
+        exit 0
+fi
+
+safe_key="$(/bin/echo "${key}" | /bin/sed 's/[^a-zA-Z0-9_.-]/_/g')"
 
 # Determine TTL in seconds (0 = cache permanently until explicit invalidation or flush)
 get_ttl() {
@@ -138,7 +162,7 @@ is_fresh() {
 
         now="$(/usr/bin/date +%s)"
         mtime="$(/usr/bin/stat -c %Y "${target_path}" 2>/dev/null || /bin/echo 0)"
-        age="$((now - mtime))"
+        age=$((now - mtime))
 
         [ "${age}" -lt "${ttl_seconds}" ]
 }
@@ -244,3 +268,4 @@ case "${action}" in
                 exit 0
                 ;;
 esac
+
