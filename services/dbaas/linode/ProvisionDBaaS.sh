@@ -101,7 +101,6 @@ fi
 
 # Format for GUI-provisioned / 3rd-party External DBaaS:
 # DATABASE_DBaaS_INSTALLATION_TYPE="<MySQL|Postgres>:EXTERNAL:<host>:<port>:<db_name>:<db_username>:<db_password>:<ssl_mode>"
-db_engine="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $1}')"
 db_mode="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $2}')"
 
 if [ "${db_mode}" = "EXTERNAL" ]
