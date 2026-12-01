@@ -2,32 +2,11 @@
 #: Name:        DeleteFromDatastore.sh
 #: Purpose:     Resolves target S3 bucket naming topologies by classification and deletes a specific object locally or across distributed nodes.
 #: Author:      Peter Winter
-#: Date:        16/11/2026
+#: Date:        01/12/2026
 #: Version:     1.0
 #:
 #: Usage:       DeleteFromDatastore.sh <bucket_type> <file_to_delete> <mode> [additional_specifier]
 #:              DeleteFromDatastore.sh [-h|--help]
-#:
-#: Parameters:
-#:   $1         [Required] Target bucket classification type (e.g., ssl, config, asset, backup-web, backup-db, ad-hoc)
-#:   $2         [Required] Specific file name or relative object path within the bucket to delete
-#:   $3         [Required] Execution topology mode ("local" or "distributed")
-#:   $4         [Optional] Contextual tracking suffix or explicit bucket name for "ad-hoc" mode
-#:
-#: Environment:
-#:   BUILD_HOME Resolved automatically from /home/buildhome.dat
-#:
-#: Dependencies:
-#:   - /home/buildhome.dat
-#:   - ${BUILD_HOME}/configuration/software.dat
-#:   - LogStatusMessages.sh
-#:   - GetVariableValue.sh
-#:   - ${BUILD_HOME}/services/datastore/operations/<datastore_tool>/PerformDeleteFromDatastore.sh
-#:   - External binaries: cat, echo, grep, cut, sed, awk, fold, head, tr, wc
-#:
-#: Exit Codes:
-#:   0          Datastore object target resolution and deletion completed successfully
-#:   1          Missing configuration, invalid arguments, unsupported bucket/mode, or deletion failure
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -156,6 +135,14 @@ then
         done
 fi
 
+# Invalidate deleted object and cached listings locally
+cache_script="${BUILD_HOME}/services/datastore/operations/DatastoreCache.sh"
+if [ -x "${cache_script}" ]
+then
+        "${cache_script}" invalidate "${bucket_type}" "${file_to_delete}" "${additional_specifier}" || true
+fi
+
 status "Success! Completed datastore object deletion for '${target_object}'." "no"
 exit 0
+
 
