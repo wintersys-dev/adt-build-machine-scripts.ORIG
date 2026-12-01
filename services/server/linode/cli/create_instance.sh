@@ -2,11 +2,29 @@
 #: Name:        create_instance.sh
 #: Purpose:     Provisions a secure Linode server instance via linode-cli with VPC interfaces.
 #: Author:      Peter Winter
-#: Date:        01/12/2026
+#: Date:        15/11/2026
 #: Version:     1.0
 #:
 #: Usage:       echo "<region> <image> <size> <name> <fw_id> <subnet_id> <userdata_path>" | create_instance.sh
 #:              create_instance.sh [-h|--help]
+#:
+#: Parameters:
+#:   stdin      [Required] Space-separated deployment parameters payload string:
+#:                         "region image server_size server_name firewall_id subnet_id user_data_path"
+#:
+#: Environment:
+#:   BUILD_HOME Resolved automatically from /home/buildhome.dat
+#:
+#: Dependencies:
+#:   - /home/buildhome.dat
+#:   - LogStatusMessages.sh
+#:   - GetVariableValue.sh
+#:   - External binaries: cat, echo, grep, cut, tr, openssl, jq, base64, linode-cli
+#:
+#: Exit Codes:
+#:   0          Cloud instance provisioned and registered seamlessly
+#:   1          Missing stdin payload, layout faults, or context variable errors
+#:   *          Bubbled exit code from linode-cli
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -126,15 +144,8 @@ then
         exit 1
 fi
 
-# Build optional firewall fragment so firewall_id <= 0 omits the key cleanly
-firewall_payload="{}"
-if [ "${firewall_id}" -gt 0 ] 2>/dev/null
-then
-        firewall_payload="$(/usr/bin/jq -n -c --arg fw_id "${firewall_id}" '{ "firewall_id": ($fw_id | tonumber) }')"
-fi
-
 # Construct the VPC and firewall network interface JSON array safely via jq
-interfaces="$(/usr/bin/jq -n -c --argjson fw_obj "${firewall_payload}" --arg sub_id "${subnet_id}" '[ ($fw_obj + { "vpc": { "subnet_id": ($sub_id | tonumber), "ipv4": { "addresses": [ { "address": "auto", "nat_1_1_address": "auto" } ] } } }) ]' 2>/dev/null)"
+interfaces="$(/usr/bin/jq -n -c --arg fw_id "${firewall_id}" --arg sub_id "${subnet_id}" '[ { "firewall_id": ($fw_id | tonumber), "vpc": { "subnet_id": ($sub_id | tonumber), "ipv4": { "addresses": [ { "address": "auto", "nat_1_1_address": "auto" } ] } } } ]' 2>/dev/null)"
 
 if [ -z "${interfaces}" ]
 then
