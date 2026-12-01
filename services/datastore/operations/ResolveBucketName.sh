@@ -158,9 +158,6 @@ case "${bucket_type}" in
         "backup-db")
                 active_bucket="adt-$(/bin/echo "${WEBSITE_URL}" | /bin/sed 's/\./-/g')-db-${additional_specifier}"
                 ;;
-        "auth")
-                active_bucket="adt-authip-allowed-${additional_specifier}"
-                ;;
         "dbaas")
                 active_bucket="adt-$(/bin/echo "${WEBSITE_URL}" | /bin/sed 's/\./-/g')-${DNS_CHOICE}-dbaas"
                 ;;
