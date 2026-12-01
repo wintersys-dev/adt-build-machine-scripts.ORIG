@@ -153,16 +153,8 @@ then
         exit 1
 fi
 
-firewall_payload="{}"
-if [ "${firewall_id}" -gt 0 ] 2>/dev/null
-then
-        firewall_payload="$(/usr/bin/jq -n -c --arg fw "${firewall_id}" '{ firewall_id: ($fw | tonumber) }')"
-fi
-
 # Construct the complete Linode instance JSON payload safely via jq
-instance_payload="$(/usr/bin/jq -n -c --argjson fw_obj "${firewall_payload}" --arg pass "${emergency_password}" --arg reg "${region}" --arg img "${image}" --arg size "${server_size}" --arg name "${server_name}" --arg sub "${subnet_id}" --arg ud "${user_data_encoded}" '{ root_pass: $pass, region: $reg, image: $img, type: $size, label: $name, interface_generation: "linode", interfaces: [ ($fw_obj + { vpc: { subnet_id: ($sub | tonumber), ipv4: { addresses: [ { address: "auto", nat_1_1_address: "auto" } ] } } }) ], metadata: { user_data: $ud }, disk_encryption: "enabled" }' 2>/dev/null)"
-
-#instance_payload="$(/usr/bin/jq -n -c --arg pass "${emergency_password}" --arg reg "${region}" --arg img "${image}" --arg size "${server_size}" --arg name "${server_name}" --arg fw "${firewall_id}" --arg sub "${subnet_id}" --arg ud "${user_data_encoded}" '{ root_pass: $pass, region: $reg, image: $img, type: $size, label: $name, interface_generation: "linode", interfaces: [ { firewall_id: ($fw | tonumber), vpc: { subnet_id: ($sub | tonumber), ipv4: { addresses: [ { address: "auto", nat_1_1_address: "auto" } ] } } } ], metadata: { user_data: $ud }, disk_encryption: "enabled" }' 2>/dev/null)"
+instance_payload="$(/usr/bin/jq -n -c --arg pass "${emergency_password}" --arg reg "${region}" --arg img "${image}" --arg size "${server_size}" --arg name "${server_name}" --arg fw "${firewall_id}" --arg sub "${subnet_id}" --arg ud "${user_data_encoded}" '{ root_pass: $pass, region: $reg, image: $img, type: $size, label: $name, interface_generation: "linode", interfaces: [ { firewall_id: ($fw | tonumber), vpc: { subnet_id: ($sub | tonumber), ipv4: { addresses: [ { address: "auto", nat_1_1_address: "auto" } ] } } } ], metadata: { user_data: $ud }, disk_encryption: "enabled" }' 2>/dev/null)"
 
 if [ -z "${instance_payload}" ]
 then
