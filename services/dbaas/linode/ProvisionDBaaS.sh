@@ -99,115 +99,131 @@ then
         exit 1
 fi
 
-# Orchestrate cloud-managed DBaaS creation or reuse on single-region / primary builds
-if [ "${DATABASE_INSTALLATION_TYPE}" = "DBaaS" ] && { [ "${MULTI_REGION}" = "0" ] || { [ "${MULTI_REGION}" = "1" ] && [ "${PRIMARY_REGION}" = "1" ]; }; }
+# Format for GUI-provisioned / 3rd-party External DBaaS:
+# DATABASE_DBaaS_INSTALLATION_TYPE="<MySQL|Postgres>:EXTERNAL:<host>:<port>:<db_name>:<db_username>:<db_password>:<ssl_mode>"
+db_engine="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $1}')"
+db_mode="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $2}')"
+
+if [ "${db_mode}" = "EXTERNAL" ]
 then
-
-        if [ ! -n "${VPC_IP_RANGE}" ]
-        then
-                status "Error: VPC_IP_RANGE is not set"
-                exit 1
-        fi
-        
-        # Verify that the requested DBaaS engine and version are supported by the provider
-        set +e
-        "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/verify_selected_engine.sh"
-        exit_code="$?"
-        set -e
-
-        if [ "${exit_code}" -ne 0 ]
-        then
-                status "Database Engine not successfully verified"
-                exit 1
-        fi
-
-        # Check if a matching managed database cluster already exists
-        set +e
-        database_id="$("${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_id.sh")"
-        exit_code="$?"
-        set -e
-
-        if [ "${exit_code}" -ne 0 ]
-        then
-                # Provision a new managed DBaaS cluster and wait for it to become active
-                "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/create_dbaas_server.sh"
-
-                set +e
-                "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/check_dbaas_service_status.sh"
-                exit_code="$?"
-                set -e
-
-                if [ "${exit_code}" -ne 0 ]
-                then
-                        status "Could not verify DBaaS Server status"
-                        exit 1
-                fi
-        else
-                # Reuse the existing active DBaaS cluster and temporarily open access for build setup
-                status "A database with id ${database_id} is already active, not provisioning a new one"
-
-                set +e
-                "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/update_dbaas_firewall.sh" "${database_id}" "${VPC_IP_RANGE}"
-                exit_code="$?"
-                set -e
-
-                if [ "${exit_code}" -ne 0 ]
-                then
-                        status "failed to update firewall allowed ip list"
-                        exit 1
-                fi
-        fi
-
-        # Re-fetch the verified cluster ID and extract connection credentials and SSL certificate
-        set +e
-        database_id="$("${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_id.sh")"
-        exit_code="$?"
-        set -e
-
-        if [ "${exit_code}" -eq 0 ] && [ -n "${database_id}" ]
-        then
-                set +e
-                db_payload="$("${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_details.sh" "${database_id}")"
-                exit_code="$?"
-                set -e
-
-                if [ "${exit_code}" -eq 0 ] && [ -n "${db_payload}" ]
-                then
-                        eval "${db_payload}"
-                else
-                        status "Error: Failed to retrieve database details." 
-                        exit 1
-                fi
-
-                set +e
-                "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_cert.sh" "${database_id}"
-                exit_code="$?"
-                set -e
-
-                if [ "${exit_code}" -eq 0 ]
-                then
-                        status "Database considered to be in a running state"
-                fi
-
-                status ""
-                status "The rest of the settings for your database are as follows:"
-                status "##########################################################"
-                status "USERNAME:${DB_USERNAME}"
-                status "PASSWORD:${DB_PASSWORD}"
-                status "HOST:${DB_IDENTIFIER}"
-                status "PORT:${DB_PORT}"
-                status "DB NAME:${DB_NAME}"
-                status "##########################################################"
-        else
-                status "Could not obtain database id"
-                exit 1
-        fi
+        DB_IDENTIFIER="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $3}')"
+        DB_PORT="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $4}')"
+        DB_NAME="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $5}')"
+        DB_USERNAME="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $6}')"
+        DB_PASSWORD="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $7}')"
+        DB_SSL_MODE="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $8}')"
+        DB_SSL_MODE="${DB_SSL_MODE:-REQUIRED}"
 else
-        # Self-managed database strategy: generate randomized alphanumeric credentials via OpenSSL
-        DB_NAME="n$(/usr/bin/openssl rand -base64 32 | /usr/bin/tr -cd 'a-zA-Z0-9' | /usr/bin/cut -b 1-8 | /bin/tr '[:upper:]' '[:lower:]')n"
-        DB_PASSWORD="p$(/usr/bin/openssl rand -base64 32 | /usr/bin/tr -cd 'a-zA-Z0-9' | /usr/bin/cut -b 1-8 | /bin/tr '[:upper:]' '[:lower:]')p"
-        DB_USERNAME="u$(/usr/bin/openssl rand -base64 32 | /usr/bin/tr -cd 'a-zA-Z0-9' | /usr/bin/cut -b 1-8 | /bin/tr '[:upper:]' '[:lower:]')u"
-        DB_IDENTIFIER="self-managed"
+        # Orchestrate cloud-managed DBaaS creation or reuse on single-region / primary builds
+        if [ "${DATABASE_INSTALLATION_TYPE}" = "DBaaS" ] && { [ "${MULTI_REGION}" = "0" ] || { [ "${MULTI_REGION}" = "1" ] && [ "${PRIMARY_REGION}" = "1" ]; }; }
+        then
+                if [ ! -n "${VPC_IP_RANGE}" ]
+                then
+                        status "Error: VPC_IP_RANGE is not set"
+                        exit 1
+                fi
+        
+                # Verify that the requested DBaaS engine and version are supported by the provider
+                set +e
+                "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/verify_selected_engine.sh"
+                exit_code="$?"
+                set -e
+
+                if [ "${exit_code}" -ne 0 ]
+                then
+                        status "Database Engine not successfully verified"
+                        exit 1
+                fi
+
+                # Check if a matching managed database cluster already exists
+                set +e
+                database_id="$("${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_id.sh")"
+                exit_code="$?"
+                set -e
+
+                if [ "${exit_code}" -ne 0 ]
+                then
+                        # Provision a new managed DBaaS cluster and wait for it to become active
+                        "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/create_dbaas_server.sh"
+
+                        set +e
+                        "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/check_dbaas_service_status.sh"
+                        exit_code="$?"
+                        set -e
+
+                        if [ "${exit_code}" -ne 0 ]
+                        then
+                                status "Could not verify DBaaS Server status"
+                                exit 1
+                        fi
+                else
+                        # Reuse the existing active DBaaS cluster and temporarily open access for build setup
+                        status "A database with id ${database_id} is already active, not provisioning a new one"
+
+                        set +e
+                        "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/update_dbaas_firewall.sh" "${database_id}" "${VPC_IP_RANGE}"
+                        exit_code="$?"
+                        set -e
+
+                        if [ "${exit_code}" -ne 0 ]
+                        then
+                                status "failed to update firewall allowed ip list"
+                                exit 1
+                        fi
+                fi
+
+                # Re-fetch the verified cluster ID and extract connection credentials and SSL certificate
+                set +e
+                database_id="$("${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_id.sh")"
+                exit_code="$?"
+                set -e
+
+                if [ "${exit_code}" -eq 0 ] && [ -n "${database_id}" ]
+                then
+                        set +e
+                        db_payload="$("${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_details.sh" "${database_id}")"
+                        exit_code="$?"
+                        set -e
+
+                        if [ "${exit_code}" -eq 0 ] && [ -n "${db_payload}" ]
+                        then
+                                eval "${db_payload}"
+                        else
+                                status "Error: Failed to retrieve database details." 
+                                exit 1
+                        fi
+
+                        set +e
+                        "${BUILD_HOME}/services/dbaas/${CLOUDHOST}/${orchestration_tool}/obtain_dbaas_cert.sh" "${database_id}"
+                        exit_code="$?"
+                        set -e
+
+                        if [ "${exit_code}" -eq 0 ]
+                        then
+                                status "Database considered to be in a running state"
+                        fi
+
+                        status ""
+                        status "The rest of the settings for your database are as follows:"
+                        status "##########################################################"
+                        status "USERNAME:${DB_USERNAME}"
+                        status "PASSWORD:${DB_PASSWORD}"
+                        status "HOST:${DB_IDENTIFIER}"
+                        status "PORT:${DB_PORT}"
+                        status "DB NAME:${DB_NAME}"
+                        status "##########################################################"
+                else
+                        status "Could not obtain database id"
+                        exit 1
+                fi
+        
+        else
+                # Self-managed database strategy: generate randomized alphanumeric credentials via OpenSSL
+                DB_NAME="n$(/usr/bin/openssl rand -base64 32 | /usr/bin/tr -cd 'a-zA-Z0-9' | /usr/bin/cut -b 1-8 | /bin/tr '[:upper:]' '[:lower:]')n"
+                DB_PASSWORD="p$(/usr/bin/openssl rand -base64 32 | /usr/bin/tr -cd 'a-zA-Z0-9' | /usr/bin/cut -b 1-8 | /bin/tr '[:upper:]' '[:lower:]')p"
+                DB_USERNAME="u$(/usr/bin/openssl rand -base64 32 | /usr/bin/tr -cd 'a-zA-Z0-9' | /usr/bin/cut -b 1-8 | /bin/tr '[:upper:]' '[:lower:]')u"
+                DB_IDENTIFIER="self-managed"
+        fi
 fi
 
 # On secondary multi-region builds, pull shared database credentials from the distributed datastore
@@ -280,6 +296,7 @@ fi
 "${BUILD_HOME}/helpers/services/SetVariableValue.sh" "DB_USERNAME=${DB_USERNAME}"
 "${BUILD_HOME}/helpers/services/SetVariableValue.sh" "DB_PORT=${DB_PORT}"
 "${BUILD_HOME}/helpers/services/SetVariableValue.sh" "DB_IDENTIFIER=${DB_IDENTIFIER}"
+
 
 exit 0
 
