@@ -2,31 +2,11 @@
 #: Name:        ListFromDatastore.sh
 #: Purpose:     Resolves target S3 bucket naming topologies by classification and lists a specific object or path from the primary datastore.
 #: Author:      Peter Winter
-#: Date:        16/11/2026
-#: Version:     1.0
+#: Date:        01/12/2026
+#: Version:     1.1
 #:
 #: Usage:       ListFromDatastore.sh <bucket_type> <file_to_list> [additional_specifier]
 #:              ListFromDatastore.sh [-h|--help]
-#:
-#: Parameters:
-#:   $1         [Required] Target bucket classification type (e.g., ssl, config, asset, backup-web, backup-db, ad-hoc)
-#:   $2         [Required] Specific file name or relative path to list within the bucket (passing "root" resets to bucket root)
-#:   $3         [Optional] Contextual tracking suffix or explicit bucket name for "ad-hoc" mode
-#:
-#: Environment:
-#:   BUILD_HOME Resolved automatically from /home/buildhome.dat
-#:
-#: Dependencies:
-#:   - /home/buildhome.dat
-#:   - ${BUILD_HOME}/configuration/software.dat
-#:   - LogStatusMessages.sh
-#:   - GetVariableValue.sh
-#:   - ${BUILD_HOME}/services/datastore/operations/<datastore_tool>/PerformListFromDatastore.sh
-#:   - External binaries: cat, echo, grep, cut, sed, awk
-#:
-#: Exit Codes:
-#:   0          Datastore object target resolution and listing completed successfully
-#:   1          Missing configuration, invalid arguments, unsupported bucket type, or listing failure
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -85,6 +65,18 @@ then
         file_to_list=""
 fi
 
+# Serve fresh cached listing immediately if available
+cache_script="${BUILD_HOME}/services/datastore/operations/DatastoreCache.sh"
+cache_key="${file_to_list:-root}"
+
+if [ -x "${cache_script}" ]
+then
+        if "${cache_script}" list "${bucket_type}" "${cache_key}" "${additional_specifier}"
+        then
+                exit 0
+        fi
+fi
+
 # Retrieve required deployment context variables
 WEBSITE_URL="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" WEBSITE_URL)"
 DNS_CHOICE="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" DNS_CHOICE)"
@@ -128,10 +120,36 @@ then
 fi
 
 target_object="${active_bucket}/${file_to_list}"
+work_area="${BUILD_HOME}/runtime/datastore_workarea"
+[ -d "${work_area}" ] || /bin/mkdir -p "${work_area}"
+tmp_list="${work_area}/.list_tmp.$$"
+trap '/bin/rm -f "${tmp_list}"' EXIT INT TERM
 
 status "Listing datastore path '${target_object}'..." "no"
-"${list_object_driver}" "${target_object}"
+set +e
+"${list_object_driver}" "${target_object}" > "${tmp_list}"
+driver_rc=$?
+set -e
+
+if [ "${driver_rc}" -ne 0 ]
+then
+        # Stale-if-error fallback: serve expired cached listing if S3 is temporarily unreachable
+        if [ -x "${cache_script}" ] && "${cache_script}" stale-list "${bucket_type}" "${cache_key}" "${additional_specifier}"
+        then
+                exit 0
+        fi
+        exit "${driver_rc}"
+fi
+
+/bin/cat "${tmp_list}"
+
+# Cache only non-empty listings so build polling loops keep checking live until markers appear
+if [ -x "${cache_script}" ] && [ -s "${tmp_list}" ]
+then
+        "${cache_script}" set-list "${bucket_type}" "${cache_key}" "${tmp_list}" "${additional_specifier}" || true
+fi
 
 status "Success! Completed datastore path listing for '${target_object}'." "no"
 exit 0
+
 
