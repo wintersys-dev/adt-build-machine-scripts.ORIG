@@ -150,8 +150,11 @@ get_ttl() {
                 INSTALLED_SUCCESSFULLY)
                         /bin/echo "0"
                         ;;
-                *ip/*)
+                *ip/*|*ips/*)
                         /bin/echo "30"
+                        ;;
+                ssl/*)
+                        /bin/echo "3600"
                         ;;
                 *)
                         /bin/echo "60"
