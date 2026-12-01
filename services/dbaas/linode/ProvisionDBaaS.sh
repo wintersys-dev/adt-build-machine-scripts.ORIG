@@ -100,7 +100,7 @@ then
 fi
 
 # Format for GUI-provisioned / 3rd-party External DBaaS:
-# DATABASE_DBaaS_INSTALLATION_TYPE="<MySQL|Postgres>:EXTERNAL:<host>:<port>:<db_name>:<db_username>:<db_password>:<ssl_mode>"
+# DATABASE_DBaaS_INSTALLATION_TYPE="<MySQL|Postgres>:EXTERNAL:<host>:<port>:<db_name>:<db_username>:<db_password>"
 db_mode="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $2}')"
 
 if [ "${db_mode}" = "EXTERNAL" ]
@@ -110,8 +110,6 @@ then
         DB_NAME="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $5}')"
         DB_USERNAME="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $6}')"
         DB_PASSWORD="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $7}')"
-        DB_SSL_MODE="$(/bin/echo "${DATABASE_DBaaS_INSTALLATION_TYPE}" | /usr/bin/awk -F':' '{print $8}')"
-        DB_SSL_MODE="${DB_SSL_MODE:-REQUIRED}"
 else
         # Orchestrate cloud-managed DBaaS creation or reuse on single-region / primary builds
         if [ "${DATABASE_INSTALLATION_TYPE}" = "DBaaS" ] && { [ "${MULTI_REGION}" = "0" ] || { [ "${MULTI_REGION}" = "1" ] && [ "${PRIMARY_REGION}" = "1" ]; }; }
