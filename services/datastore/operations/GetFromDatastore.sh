@@ -2,32 +2,11 @@
 #: Name:        GetFromDatastore.sh
 #: Purpose:     Resolves target S3 bucket naming topologies by classification and retrieves a specific object from the primary datastore.
 #: Author:      Peter Winter
-#: Date:        16/11/2026
-#: Version:     1.0
+#: Date:        01/12/2026
+#: Version:     1.1
 #:
 #: Usage:       GetFromDatastore.sh <bucket_type> <file_to_get> <destination> [additional_specifier]
 #:              GetFromDatastore.sh [-h|--help]
-#:
-#: Parameters:
-#:   $1         [Required] Target bucket classification type (e.g., ssl, config, asset, backup-web, backup-db, ad-hoc)
-#:   $2         [Required] Specific file name or relative object path within the bucket to retrieve
-#:   $3         [Required] Local directory path or target destination filename
-#:   $4         [Optional] Contextual tracking suffix or explicit bucket name for "ad-hoc" mode
-#:
-#: Environment:
-#:   BUILD_HOME Resolved automatically from /home/buildhome.dat
-#:
-#: Dependencies:
-#:   - /home/buildhome.dat
-#:   - ${BUILD_HOME}/configuration/software.dat
-#:   - LogStatusMessages.sh
-#:   - GetVariableValue.sh
-#:   - ${BUILD_HOME}/services/datastore/operations/<datastore_tool>/PerformGetFromDatastore.sh
-#:   - External binaries: cat, echo, grep, cut, sed, awk, fold, head, tr
-#:
-#: Exit Codes:
-#:   0          Datastore object target resolution and retrieval completed successfully
-#:   1          Missing configuration, invalid arguments, unsupported bucket type, or retrieval failure
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -81,6 +60,17 @@ file_to_get="${2}"
 destination="${3}"
 additional_specifier="${4}"
 
+cache_script="${BUILD_HOME}/services/datastore/operations/DatastoreCache.sh"
+
+# Serve fresh cached object immediately if available
+if [ -x "${cache_script}" ] && [ -d "${destination}" ]
+then
+        if "${cache_script}" get "${bucket_type}" "${file_to_get}" "${destination}" "${additional_specifier}"
+        then
+                exit 0
+        fi
+fi
+
 # Retrieve required deployment context variables
 WEBSITE_URL="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" WEBSITE_URL)"
 DNS_CHOICE="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" DNS_CHOICE)"
@@ -129,10 +119,36 @@ fi
 target_object="${active_bucket}/${file_to_get}"
 
 status "Retrieving datastore object '${target_object}' to '${destination}'..." "no"
+set +e
 "${get_object_driver}" "${target_object}" "${destination}"
+driver_rc=$?
+set -e
+
+if [ "${driver_rc}" -ne 0 ]
+then
+        # Stale-if-error fallback: serve expired cached copy if S3 is temporarily unreachable
+        if [ -x "${cache_script}" ] && [ -d "${destination}" ] && "${cache_script}" stale-get "${bucket_type}" "${file_to_get}" "${destination}" "${additional_specifier}"
+        then
+                exit 0
+        fi
+        exit "${driver_rc}"
+fi
+
+# Update local cache after successful S3 download
+if [ -x "${cache_script}" ]
+then
+        if [ -d "${destination}" ]
+        then
+                fetched_file="${destination}/$(/usr/bin/basename "${file_to_get}")"
+        else
+                fetched_file="${destination}"
+        fi
+        "${cache_script}" set "${bucket_type}" "${file_to_get}" "${fetched_file}" "${additional_specifier}" || true
+fi
 
 status "Success! Completed datastore object retrieval for '${target_object}'." "no"
 exit 0
+
 
 
 
