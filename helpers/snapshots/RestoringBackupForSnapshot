@@ -1,0 +1,7 @@
+
+4. What Your Restore / Snapshot-Boot Script Needs to Do
+
+When a snapshot-provisioned machine extracts applicationsourcecode.tar.gz over /var/www/html:
+1. Move /var/www/html/.adt_last_applied_id into ${HOME}/runtime/filesystem_sync/webroot-sync/.last_applied_id (so it's removed from the public webroot and seeds SyncWebrootDeltas.sh at the exact backup delta ID).
+2. Rebuild /var/www/html1 (shadow_webroot_dir) from /var/www/html (rsync -a --delete /var/www/html/ /var/www/html1/) before starting SyncWebrootDeltas.sh cron, so SyncWebrootDeltas.sh immediately replays only id > .last_applied_id.
+Would you like to share your restore / snapshot-deployment script next so we can wire in the .adt_last_applied_id and /var/www/html1 rebuild there as well?
