@@ -127,13 +127,29 @@ then
         "${delete_object_driver}" "${target_object}" "${count}"
 elif [ "${mode}" = "distributed" ]
 then
+        pids=""
+        failed="0"
         while [ "${count}" -le "${no_tokens}" ]
         do
                 status "Deleting datastore object '${target_object}' on node ${count} of ${no_tokens}..." "no"
-                "${delete_object_driver}" "${target_object}" "${count}"
+                "${delete_object_driver}" "${target_object}" "${count}" &
+                pids="${pids} $!"
                 count=$((count + 1))
         done
+        for pid in ${pids}
+        do
+                if ! wait "${pid}"
+                then
+                        failed="1"
+                fi
+        done
+        if [ "${failed}" = "1" ]
+        then
+                status "Error: One or more distributed object delete workers failed for '${target_object}'."
+                exit 1
+        fi
 fi
+
 
 # Invalidate deleted object and cached listings locally
 cache_script="${BUILD_HOME}/services/datastore/operations/DatastoreCache.sh"
