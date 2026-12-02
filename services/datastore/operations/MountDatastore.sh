@@ -2,31 +2,11 @@
 #: Name:        MountDatastore.sh
 #: Purpose:     Resolves target S3 bucket naming topologies by classification and provisions or mounts the datastore locally or across distributed nodes.
 #: Author:      Peter Winter
-#: Date:        16/11/2026
+#: Date:        02/12/2026
 #: Version:     1.0
 #:
 #: Usage:       MountDatastore.sh <bucket_type> <mode> [additional_specifier]
 #:              MountDatastore.sh [-h|--help]
-#:
-#: Parameters:
-#:   $1         [Required] Target bucket classification type (e.g., ssl, config, asset, backup-web, backup-db, ad-hoc)
-#:   $2         [Required] Execution topology mode ("local" or "distributed")
-#:   $3         [Optional] Contextual tracking suffix or explicit bucket name for "ad-hoc" mode
-#:
-#: Environment:
-#:   BUILD_HOME Resolved automatically from /home/buildhome.dat
-#:
-#: Dependencies:
-#:   - /home/buildhome.dat
-#:   - ${BUILD_HOME}/configuration/software.dat
-#:   - LogStatusMessages.sh
-#:   - GetVariableValue.sh
-#:   - ${BUILD_HOME}/services/datastore/operations/<datastore_tool>/PerformDatastoreMount.sh
-#:   - External binaries: cat, echo, grep, cut, sed, awk, fold, head, tr, wc
-#:
-#: Exit Codes:
-#:   0          Datastore target resolution and mounting completed successfully
-#:   1          Missing configuration, invalid arguments, unsupported bucket/mode, or mount failure
 ###################################################################################
 # License Agreement:
 # This file is part of The Wintersys Agile Deployment Toolkit.
@@ -46,14 +26,12 @@
 #set -x
 set -e
 
-# Render self-extracting help documentation when -h or --help is supplied
 if [ "${1}" = "-h" ] || [ "${1}" = "--help" ]
 then
         /usr/bin/grep '^#:' "$0" | /usr/bin/cut -c 4-
         exit 0
 fi
 
-# Resolve the toolkit root directory from the system tracking file
 if [ -r /home/buildhome.dat ]
 then
         BUILD_HOME="$(/bin/cat /home/buildhome.dat)"
@@ -62,13 +40,11 @@ else
         exit 1
 fi
 
-# Route status log entries to the centralized logging utility
 status()
 {
         "${BUILD_HOME}/helpers/services/LogStatusMessages.sh" "${1}"  "${2}"  2>/dev/null
 }
 
-# Validate mandatory positional parameters
 if [ -z "${1}" ] || [ -z "${2}" ]
 then
         status "Error: 2 required arguments (<bucket_type> <mode>) and 1 optional argument ([additional_specifier]) expected."
@@ -79,19 +55,19 @@ bucket_type="${1}"
 mode="${2}"
 additional_specifier="${3}"
 
-# Validate topology mode argument
 if [ "${mode}" != "local" ] && [ "${mode}" != "distributed" ]
 then
         status "Error: Invalid topology mode '${mode}'. Must be 'local' or 'distributed'."
         exit 1
 fi
 
-# Retrieve required deployment context variables
 S3_ACCESS_KEY="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" S3_ACCESS_KEY)"
 WEBSITE_URL="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" WEBSITE_URL)"
 DNS_CHOICE="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" DNS_CHOICE)"
 SSL_GENERATION_SERVICE="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" SSL_GENERATION_SERVICE)"
 SERVER_USER="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" SERVER_USER)"
+CLOUDHOST="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" CLOUDHOST)"
+BUILD_IDENTIFIER="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" BUILD_IDENTIFIER)"
 
 if [ -z "${S3_ACCESS_KEY}" ] || [ -z "${WEBSITE_URL}" ]
 then
@@ -110,7 +86,14 @@ fi
 
 active_bucket="$("${resolver_script}" "${bucket_type}" "${additional_specifier}")"
 
-# Resolve the active datastore tool from software.dat and validate its mount driver
+mount_cache_dir="${BUILD_HOME}/runtimedata/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache"
+[ ! -d "${mount_cache_dir}" ] && /bin/mkdir -p "${mount_cache_dir}"
+mount_marker="${mount_cache_dir}/.mounted_${active_bucket}_${mode}"
+if [ -f "${mount_marker}" ]
+then
+        exit 0
+fi
+
 software_file="${BUILD_HOME}/configuration/software.dat"
 if [ ! -r "${software_file}" ]
 then
@@ -132,17 +115,10 @@ then
         exit 1
 fi
 
-# Count the number of pipe-delimited S3 providers configured
 pipe_count="$(/bin/echo "${S3_ACCESS_KEY}" | /usr/bin/grep -Fo '|' | /usr/bin/wc -l || true)"
 no_tokens=$((pipe_count + 1))
 count=1
 
-# Execute datastore mount locally (node 1) or across all distributed S3 nodes
-if [ "${mode}" = "local" ]
-then
-        status "Mounting datastore bucket '${active_bucket}' in local mode (node 1)..." "no"
-        "${mount_driver}" "${active_bucket}" "${count}"
-# Execute datastore mount locally (node 1) or across all distributed S3 nodes
 if [ "${mode}" = "local" ]
 then
         status "Mounting datastore bucket '${active_bucket}' in local mode (node 1)..." "no"
@@ -172,6 +148,8 @@ then
         fi
 fi
 
+/bin/touch "${mount_marker}"
 status "Success! Completed datastore mount for '${active_bucket}'." "no"
 exit 0
+
 
