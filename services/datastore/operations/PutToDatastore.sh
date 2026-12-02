@@ -170,15 +170,32 @@ then
         "${put_object_driver}" "${file_to_put_with_path}" "${target_destination}" "${delete}" "${count}"
 elif [ "${mode}" = "distributed" ]
 then
+        pids=""
+        failed="0"
         while [ "${count}" -le "${no_tokens}" ]
         do
                 status "Uploading '${file_to_put_with_path}' to '${target_destination}' on node ${count} of ${no_tokens}..." "no"
-                "${put_object_driver}" "${file_to_put_with_path}" "${target_destination}" "${delete}" "${count}"
+                "${put_object_driver}" "${file_to_put_with_path}" "${target_destination}" "no" "${count}" &
+                pids="${pids} $!"
                 count=$((count + 1))
         done
+        for pid in ${pids}
+        do
+                if ! wait "${pid}"
+                then
+                        failed="1"
+                fi
+        done
+        if [ "${failed}" = "1" ]
+        then
+                status "Error: One or more distributed upload workers failed for '${target_destination}'."
+                exit 1
+        fi
+        if [ "${delete}" = "yes" ] && [ -f "${file_to_put_with_path}" ]
+        then
+                /bin/rm -f "${file_to_put_with_path}"
+        fi
 fi
 
-status "Success! Completed datastore upload for '${file_to_put_with_path}' to '${target_destination}'." "no"
-exit 0
 
 
