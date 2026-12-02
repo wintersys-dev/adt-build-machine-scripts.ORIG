@@ -93,7 +93,7 @@ matching_entry="$(/usr/bin/printf '%s\n' "${current_crontab}" | /usr/bin/grep -F
 
 if [ -z "${matching_entry}" ]
 then
-        cron_entry="#10 3 * * * export HARDCORE=\"1\" && ${ssl_script} \"none\" \"none\" \"${BUILD_IDENTIFIER}\" \"${CLOUDHOST}\""
+        cron_entry='10 3 * * * export HARDCORE="1" && '${ssl_script}' "none" "none" "'${BUILD_IDENTIFIER}'" "'${CLOUDHOST}'"'
         if [ -z "${current_crontab}" ]
         then
                 new_crontab="${cron_entry}"
