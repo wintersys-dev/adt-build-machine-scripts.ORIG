@@ -1,6 +1,5 @@
 Tuesday
 
-Need to test certificate renewal and make sure it is solid - what about if build machine server is offline
 what about cloudflare when the DNS_SECURITY key has ::: in it (test it with zero and lets)
 
 git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
