@@ -148,15 +148,28 @@ then
         "${move_object_driver}" "${source_path}" "${dest_path}" "${count}"
 elif [ "${mode}" = "distributed" ]
 then
+        pids=""
+        failed="0"
         while [ "${count}" -le "${no_tokens}" ]
         do
                 status "Moving datastore object '${source_path}' to '${dest_path}' on node ${count} of ${no_tokens}..." "no"
-                "${move_object_driver}" "${source_path}" "${dest_path}" "${count}"
+                "${move_object_driver}" "${source_path}" "${dest_path}" "${count}" &
+                pids="${pids} $!"
                 count=$((count + 1))
         done
+        for pid in ${pids}
+        do
+                if ! wait "${pid}"
+                then
+                        failed="1"
+                fi
+        done
+        if [ "${failed}" = "1" ]
+        then
+                status "Error: One or more distributed move workers failed for '${source_path}' -> '${dest_path}'."
+                exit 1
+        fi
 fi
 
-status "Success! Completed datastore object move from '${source_path}' to '${dest_path}'." "no"
-exit 0
 
 
