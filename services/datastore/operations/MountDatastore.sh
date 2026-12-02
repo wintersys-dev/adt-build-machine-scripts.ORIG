@@ -142,14 +142,34 @@ if [ "${mode}" = "local" ]
 then
         status "Mounting datastore bucket '${active_bucket}' in local mode (node 1)..." "no"
         "${mount_driver}" "${active_bucket}" "${count}"
+# Execute datastore mount locally (node 1) or across all distributed S3 nodes
+if [ "${mode}" = "local" ]
+then
+        status "Mounting datastore bucket '${active_bucket}' in local mode (node 1)..." "no"
+        "${mount_driver}" "${active_bucket}" "${count}"
 elif [ "${mode}" = "distributed" ]
 then
+        pids=""
+        failed="0"
         while [ "${count}" -le "${no_tokens}" ]
         do
                 status "Mounting datastore bucket '${active_bucket}' on node ${count} of ${no_tokens}..." "no"
-                "${mount_driver}" "${active_bucket}" "${count}"
+                "${mount_driver}" "${active_bucket}" "${count}" &
+                pids="${pids} $!"
                 count=$((count + 1))
         done
+        for pid in ${pids}
+        do
+                if ! wait "${pid}"
+                then
+                        failed="1"
+                fi
+        done
+        if [ "${failed}" = "1" ]
+        then
+                status "Error: One or more distributed mount workers failed for '${active_bucket}'."
+                exit 1
+        fi
 fi
 
 status "Success! Completed datastore mount for '${active_bucket}'." "no"
