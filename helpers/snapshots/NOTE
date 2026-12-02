@@ -1,0 +1,19 @@
+To detect a snapshot boot automatically without needing an external boot script to touch a marker file, store the node's hostname in ${sync_runtime_dir}/.last_known_hostname on every normal run.
+
+How Automatic Hostname-Change Snapshot Detection Works
+
+1. Normal Running Node:
+	• .last_known_hostname holds ws-gb-lon-prod-1.
+	• On every sync run, $(/bin/hostname) matches .last_known_hostname, so Step 0 is skipped.
+2. Snapshot Taken & Cloned to a New Machine:
+	• The snapshot carries .last_known_hostname containing the source machine's hostname (ws-gb-lon-prod-1).
+	• When the new VM boots from that snapshot, the cloud provider assigns it a new hostname (ws-gb-lon-prod-2).
+3. First sync Run on the New VM:
+	• SyncWebrootDeltas.sh sees $(/bin/hostname) (ws-gb-lon-prod-2) != .last_known_hostname (ws-gb-lon-prod-1).
+	• It automatically triggers Step 0:
+		1. Fetches latest_backup.meta from S3 and checks if backup_epoch is < 1 hour old.
+		2. If < 1 hour old, extracts latest_backup.tar.gz over ${webroot_dir}, rebuilds ${shadow_webroot_dir}, and overwrites .last_applied_id with backup_delta_id.
+		3. Writes the new hostname (ws-gb-lon-prod-2) into .last_known_hostname so subsequent runs proceed normally.
+	• Immediately continues into Step 1, replaying only the deltas committed in the last hour (id > backup_delta_id).
+(Edge case note: If a running machine ever gets renamed in-place without being a snapshot, it would also trigger a safe re-hydration from the <1h backup—which is completely harmless because the <1h backup + deltas produces the exact same webroot state.)
+Would you like me to drop that 10-line .last_known_hostname check into Step 0, or are you ready to move on to Module 1 (adt_ops.adt_system_flags authorization gate)?
