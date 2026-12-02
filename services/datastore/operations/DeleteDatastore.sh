@@ -169,8 +169,11 @@ then
         fi
 fi
 
-# Clear any cached mount marker for this bucket
-/bin/rm -f "${BUILD_HOME}/runtime/datastore_cache/.mounted_${active_bucket}_"*
+CLOUDHOST="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" CLOUDHOST)"
+BUILD_IDENTIFIER="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" BUILD_IDENTIFIER)"
+
+/bin/rm -f "${BUILD_HOME}/runtimedata/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache/.mounted_${active_bucket}_"*
+
 
 status "Success! Completed datastore deletion for '${active_bucket}'." "no"
 exit 0
