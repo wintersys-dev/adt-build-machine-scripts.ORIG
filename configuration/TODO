@@ -1,13 +1,11 @@
-Tuesday
-
-what about cloudflare when the DNS_SECURITY key has ::: in it (test it with zero and lets)
-
+Saturday
 git  (all three providers) (github api cli gitlab api cli bitbucket api cli)
+
+Sunday
 firewalls - test linode api and cli (in theory the autoscaler doesnt need to do anything with firewalls because it uses gateways via the init webservers)
+
+Monday
 servers autoscaler api and cli build machine api and cli
 
-Test the mutex stuff and the backup stuff again
-
-test the filesystem sync mechanism on multiple webservers and autoscaled webservers does the system clean out historical when a backup is made correctly
 
 
