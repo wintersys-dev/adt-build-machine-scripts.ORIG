@@ -86,7 +86,7 @@ fi
 
 active_bucket="$("${resolver_script}" "${bucket_type}" "${additional_specifier}")"
 
-mount_cache_dir="${BUILD_HOME}/runtimedata/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache"
+mount_cache_dir="${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache"
 [ ! -d "${mount_cache_dir}" ] && /bin/mkdir -p "${mount_cache_dir}"
 mount_marker="${mount_cache_dir}/.mounted_${active_bucket}_${mode}"
 if [ -f "${mount_marker}" ]
