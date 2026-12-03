@@ -172,7 +172,7 @@ fi
 CLOUDHOST="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" CLOUDHOST)"
 BUILD_IDENTIFIER="$("${BUILD_HOME}/helpers/services/GetVariableValue.sh" BUILD_IDENTIFIER)"
 
-/bin/rm -f "${BUILD_HOME}/runtimedata/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache/.mounted_${active_bucket}_"*
+/bin/rm -f "${BUILD_HOME}/runtime/${CLOUDHOST}/${BUILD_IDENTIFIER}/datastore_cache/.mounted_${active_bucket}_"*
 
 
 status "Success! Completed datastore deletion for '${active_bucket}'." "no"
