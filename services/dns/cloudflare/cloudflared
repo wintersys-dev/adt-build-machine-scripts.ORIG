@@ -218,7 +218,7 @@ then
         exit 1
 fi
 
-# 6. Persist Tunnel ID and Token securely in runtimedata for webserver/autoscaler provisioning
+# 6. Persist Tunnel ID and Token securely in runtime for webserver/autoscaler provisioning
 /usr/bin/mkdir -p "${BUILD_HOME}/runtime"
 /bin/echo "${tunnel_id}" > "${id_store}"
 /bin/echo "${tunnel_token}" > "${token_store}"
@@ -230,7 +230,7 @@ Use code with caution.
 
 3. Webserver / Autoscaler Side: Attaching a Replica
 
-Once ProvisionCloudflareTunnel.sh saves the token to ${BUILD_HOME}/runtimedata/cloudflare_tunnel_token.dat, your build machine passes that token to every webserver (whether on Multipass or Linode) during provisioning or scaling.
+Once ProvisionCloudflareTunnel.sh saves the token to ${BUILD_HOME}/runtime/cloudflare_tunnel_token.dat, your build machine passes that token to every webserver (whether on Multipass or Linode) during provisioning or scaling.
 Inside your webserver setup script (e.g., InstallCloudflared.sh), run:
 sh
 #!/bin/sh
@@ -261,7 +261,7 @@ Use code with caution.
 How This Fits Your Autoscaling & Multipass Workflow
 
 • Idempotent Rebuilds: If you tear down your Multipass VMs and rebuild, ProvisionCloudflareTunnel.sh detects the existing tunnel by name, retrieves its token via GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/token, updates the ingress/DNS, and hands the token to your fresh VMs. [1] (https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/)
-• Zero-API Autoscaling: When your autoscaler launches a second or third webserver (either locally via Multipass or on Linode), it reads ${BUILD_HOME}/runtimedata/cloudflare_tunnel_token.dat and runs cloudflared service install. Cloudflare immediately adds the new VM as a load-balanced replica without any DNS API calls. [1] (https://developers.cloudflare.com/tunnel/configuration/), [2] (https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/)
+• Zero-API Autoscaling: When your autoscaler launches a second or third webserver (either locally via Multipass or on Linode), it reads ${BUILD_HOME}/runtime/cloudflare_tunnel_token.dat and runs cloudflared service install. Cloudflare immediately adds the new VM as a load-balanced replica without any DNS API calls. [1] (https://developers.cloudflare.com/tunnel/configuration/), [2] (https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/)
 Would you like to:
 • Add a companion DestroyCloudflareTunnel.sh teardown script for when you decommission a deployment?
 • Wire this token directly into your Multipass ProvisionServer.sh / cloud-init user-data injection?
@@ -276,7 +276,7 @@ Method 1: Automatically at Boot via cloud-init (user_data_path)
 
 This is the cleanest way for both Multipass and Linode, because the webserver joins the tunnel the moment it boots—before your build machine even finishes SSHing in.
 1. Read the token your build machine saved:sh
-TUNNEL_TOKEN="$(/bin/cat "${BUILD_HOME}/runtimedata/cloudflare_tunnel_token.dat")"
+TUNNEL_TOKEN="$(/bin/cat "${BUILD_HOME}/runtime/cloudflare_tunnel_token.dat")"
 Use code with caution.
 2. Inject it into your cloud-init user_data template (or replace a placeholder like __CLOUDFLARE_TUNNEL_TOKEN__ before calling ProvisionServer.sh):yaml
 #cloud-config
@@ -292,7 +292,7 @@ Method 2: From Your Build Machine Over SSH (During Webserver Setup)
 
 If you prefer to keep cloud-init minimal and have your build machine install cloudflared alongside Nginx/Apache:
 1. Copy InstallCloudflared.sh (from the previous step) to the webserver or execute it remotely over SSH from your build machine:sh
-TUNNEL_TOKEN="$(/bin/cat "${BUILD_HOME}/runtimedata/cloudflare_tunnel_token.dat")"
+TUNNEL_TOKEN="$(/bin/cat "${BUILD_HOME}/runtime/cloudflare_tunnel_token.dat")"
 
 /usr/bin/ssh -o StrictHostKeyChecking=no root@"${WEBSERVER_IP}" \
     "sh -s" "${TUNNEL_TOKEN}" < "${BUILD_HOME}/services/dns/cloudflare/InstallCloudflared.sh"
