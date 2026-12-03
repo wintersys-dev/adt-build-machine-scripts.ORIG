@@ -139,11 +139,7 @@ if [ "${mode}" = "local" ]
 then
         status "Deleting datastore bucket '${active_bucket}' in local mode (node 1)..." "no"
         "${delete_driver}" "${active_bucket}" "${count}"
-# Execute datastore deletion locally (node 1) or across all distributed S3 nodes
-if [ "${mode}" = "local" ]
-then
-        status "Deleting datastore bucket '${active_bucket}' in local mode (node 1)..." "no"
-        "${delete_driver}" "${active_bucket}" "${count}"
+
 elif [ "${mode}" = "distributed" ]
 then
         pids=""
