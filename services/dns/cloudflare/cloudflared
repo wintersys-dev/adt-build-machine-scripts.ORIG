@@ -38,7 +38,7 @@ sh
 #:   - External binaries: cat, echo, grep, cut, curl, jq
 #:
 #: Exit Codes:
-#:   0          Tunnel provisioned, DNS bound, and token saved to ${BUILD_HOME}/runtimedata/cloudflare_tunnel_token.dat
+#:   0          Tunnel provisioned, DNS bound, and token saved to ${BUILD_HOME}/runtime/cloudflare_tunnel_token.dat
 #:   1          Missing arguments or Cloudflare API failure
 ###################################################################################
 # License Agreement:
@@ -92,8 +92,8 @@ public_hostname="${5}"
 origin_url="${6}"
 
 cf_api_base="https://api.cloudflare.com/client/v4"
-token_store="${BUILD_HOME}/runtimedata/cloudflare_tunnel_token.dat"
-id_store="${BUILD_HOME}/runtimedata/cloudflare_tunnel_id.dat"
+token_store="${BUILD_HOME}/runtime/cloudflare_tunnel_token.dat"
+id_store="${BUILD_HOME}/runtime/cloudflare_tunnel_id.dat"
 
 # 1. Check if a tunnel with this name already exists (idempotency for rebuilds)
 set +e
@@ -219,7 +219,7 @@ then
 fi
 
 # 6. Persist Tunnel ID and Token securely in runtimedata for webserver/autoscaler provisioning
-/usr/bin/mkdir -p "${BUILD_HOME}/runtimedata"
+/usr/bin/mkdir -p "${BUILD_HOME}/runtime"
 /bin/echo "${tunnel_id}" > "${id_store}"
 /bin/echo "${tunnel_token}" > "${token_store}"
 /bin/chmod 600 "${id_store}" "${token_store}"
