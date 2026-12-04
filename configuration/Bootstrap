@@ -1,5 +1,11 @@
-
 1. On the laptop ask which cloudhost you want to deploy to (linode) for example
+
+In the config repository give each config profile a numeric name such as template-1 template-2 template-3 and so on. And give each template a descriptive
+text as well and display the numeric template name along with its descriptive name and ask them to select which template they want by its
+numeric name And so there can be lots of templates the long DBaaS credential needs to be a secret because it contains usernames and passwords.
+
+
+
 2. Store configurations in (possibly password protected) config repository. Can have configurations such as "Virgin Joomla Linode" "Virgin Wordpress Exoscale"
 "baseline wordpress Linode", "baseline drupal exoscale" and so on. 
 3. On the laptop clone the config repository
