@@ -3,6 +3,7 @@
 In the config repository give each config profile a numeric name such as template-1 template-2 template-3 and so on. And give each template a descriptive
 text as well and display the numeric template name along with its descriptive name and ask them to select which template they want by its
 numeric name And so there can be lots of templates the long DBaaS credential needs to be a secret because it contains usernames and passwords.
+So, could have configs with cloudflare DNS and configs with email enabled or not and so on. 
 
 
 
@@ -10,7 +11,7 @@ numeric name And so there can be lots of templates the long DBaaS credential nee
 "baseline wordpress Linode", "baseline drupal exoscale" and so on. 
 3. On the laptop clone the config repository
 4. Decide what get the region from the config repository region and allow the user to override the region if they want to deploy your build machine to
-5. Get the VPC_NAME value from the config repository If you haven't got a adt-vpc in your region follow these instructions to create a VPC called "adt-vps" in the region you want to deploy to
+5. if BUILD_MACHINE_VPC=1 Get the VPC_NAME value from the config repository If you haven't got a adt-vpc in your region follow these instructions to create a VPC called "adt-vps" in the region you want to deploy to
 6. Follow these instructions to create a firewall called "build-machine-firewall" in your linode account and add your ip address (with the SSH_PORT) from the confugration template added to it
 make a note that you can add additional laptop IPs to the firewall to grant access to machines that have different ip addresses.
 7. Then ask which configuration profile you want to deploy, for example, virgin joomla that will then select the configuration profile from the 
