@@ -1,3 +1,27 @@
+
+1. On the laptop ask which cloudhost you want to deploy to (linode) for example
+2. Store configurations in (possibly password protected) config repository. Can have configurations such as "Virgin Joomla Linode" "Virgin Wordpress Exoscale"
+"baseline wordpress Linode", "baseline drupal exoscale" and so on. 
+3. On the laptop clone the config repository
+4. Decide what get the region from the config repository region and allow the user to override the region if they want to deploy your build machine to
+5. Get the VPC_NAME value from the config repository If you haven't got a adt-vpc in your region follow these instructions to create a VPC called "adt-vps" in the region you want to deploy to
+6. Follow these instructions to create a firewall called "build-machine-firewall" in your linode account and add your ip address (with the SSH_PORT) from the confugration template added to it
+make a note that you can add additional laptop IPs to the firewall to grant access to machines that have different ip addresses.
+7. Then ask which configuration profile you want to deploy, for example, virgin joomla that will then select the configuration profile from the 
+available configuration profiles that are available.
+8. Run a sanity check on the non secret credentials that have been supplied from the configuration repository
+9. If the sanity check passes, ask the user for their password and an identifier for the secret credentials vault and see if it decrypts any existing credentials
+10. If it decrypts the credentials then tell the user that you have found available credentials and ask them if they want to display what the credentials are. 
+11. show the user the list of secret credentials if they asked to see them
+12. ask them to enter the number of the credential that they wish to change and when they are happy with the credential that they have, type "done"
+13. Store the credentials asking the user if they wish to update their password or use the password that they originally supplied
+14. verify all the credentials by running checks against linode and or cloudflare and or the git provider and so on.
+15. if the sanity checks are passed then ask the user if they want to overwrite the credentials vault that they provided earlier or create a credentials vault
+with a new name
+16. Ask what region, size, emergency password and so on to use for the build machine as well as the ip address of the laptop so it can be added to the 
+17. Linode firewall or maybe just advise the user with a warning message "Warning your firewall is open to ssh connections from any ip address you MUST create a build-machine firewall with the following configuration and attach it to your build machine"
+18. construct the cloud-init script for the build machine and provision the build machine
+
 Yes—use plain curl (and awk, sed, base64, sleep) rather than hardcoded /usr/bin/... paths in the laptop bootstrap repository.
 Hardcoding /usr/bin/curl fails on Windows Git Bash (where curl is at /mingw64/bin/curl), on macOS when users run Homebrew's newer curl (/opt/homebrew/bin/curl), and on NixOS / BSD variants (/usr/local/bin/curl). Using plain command names relies on $PATH, which works across Linux, macOS, and Windows Git Bash out of the box—while keeping /usr/bin/... full paths strictly for your hardened server-side Debian/Ubuntu scripts.
 (Tip: Add a 3-line pre-flight check at the top of adt-bootstrap.sh—for cmd in curl awk sed base64 tr; do command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }; done—so if anything is ever missing, the user gets an immediate, clear error.)
