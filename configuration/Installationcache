@@ -1,0 +1,112 @@
+Here is a complete, POSIX-compliant shell script designed specifically for the Wintersys Agile Deployment Toolkit (ADT) architecture.
+It follows ADT's conventions—reading /home/homedir.dat, using ExtractConfigValue.sh for OS/release detection, using SendEmail.sh for error reporting, and delegating private S3 authentication and transfers directly to ADT's native datastore wrapper scripts (GetFromDatastore.sh and PutToDatastore.sh inside ${HOME}/providerscripts/datastore/).
+
+InstallPackageBundle.sh
+
+sh
+#!/bin/sh
+######################################################################################################
+# Description: Declarative batch package installer with a private S3 read-through tarball cache
+# Author: Agile Deployment Toolkit Extension
+#######################################################################################################
+#set -x
+
+HOME="`/bin/cat /home/homedir.dat`"
+
+# Usage: InstallPackageBundle.sh <bucket_name> <manifest_file_1> [manifest_file_2 ...]
+# Example: ./InstallPackageBundle.sh "my-private-apt-cache" "${HOME}/config/packages/base.list" "${HOME}/config/packages/nginx.list"
+
+CACHE_BUCKET="${1}"
+shift
+MANIFEST_FILES="$*"
+
+if [ -z "${CACHE_BUCKET}" ] || [ -z "${MANIFEST_FILES}" ]; then
+    echo "Usage: $0 <datastore_bucket> <manifest_file_1> [manifest_file_2 ...]"
+    exit 1
+fi
+
+BUILDOS="`${HOME}/utilities/config/ExtractConfigValue.sh 'BUILDOS'`"
+BUILDOSVERSION="`${HOME}/utilities/config/ExtractConfigValue.sh 'BUILDOSVERSION'`"
+ARCH="`/usr/bin/uname -m`"
+
+# 1. Parse manifests: strip comments/whitespace, sort uniquely for deterministic cache keys
+PACKAGES="`/bin/grep -hEv '^\s*#|^\s*$' ${MANIFEST_FILES} | /usr/bin/tr -s '[:space:]' '\n' | /usr/bin/sort -u | /usr/bin/tr '\n' ' '`"
+
+if [ -z "${PACKAGES}" ]; then
+    exit 0
+fi
+
+# 2. Generate deterministic cache key from OS, version, architecture, and exact sorted package list
+CACHE_HASH="`printf '%s' "${BUILDOS}-${BUILDOSVERSION}-${ARCH}-${PACKAGES}" | /usr/bin/sha256sum | /usr/bin/awk '{print $1}'`"
+TARBALL_NAME="apt-cache-${BUILDOS}-${BUILDOSVERSION}-${ARCH}-${CACHE_HASH}.tar.gz"
+REMOTE_KEY="apt-cache/${TARBALL_NAME}"
+
+WORK_DIR="/tmp/adt-apt-cache-${CACHE_HASH}"
+LOCAL_TARBALL="${WORK_DIR}/${TARBALL_NAME}"
+APT_CACHE_DIR="/var/cache/apt/archives"
+
+/bin/mkdir -p "${WORK_DIR}"
+/bin/rm -rf "${APT_CACHE_DIR}"/*.deb
+
+export DEBIAN_FRONTEND=noninteractive
+APT_OPTS="-o DPkg::Lock::Timeout=120 -o Dpkg::Use-Pty=0 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -qq -y"
+
+CACHE_HIT="0"
+
+# 3. Attempt to pull pre-built .deb bundle from private S3 datastore
+if [ -x "${HOME}/providerscripts/datastore/GetFromDatastore.sh" ]; then
+    "${HOME}/providerscripts/datastore/GetFromDatastore.sh" "${CACHE_BUCKET}" "${REMOTE_KEY}" "${LOCAL_TARBALL}" >/dev/null 2>&1
+    if [ -s "${LOCAL_TARBALL}" ]; then
+        if /bin/tar -xzf "${LOCAL_TARBALL}" -C "${APT_CACHE_DIR}" >/dev/null 2>&1; then
+            CACHE_HIT="1"
+        fi
+    fi
+fi
+
+# 4. Install from local cache on HIT, or fetch from upstream & populate S3 on MISS
+if [ "${CACHE_HIT}" = "1" ]; then
+    # Install directly from the extracted .deb files without hitting remote apt repos
+    if ! /usr/bin/apt-get ${APT_OPTS} --no-download install ${PACKAGES}; then
+        # Fallback if a dependency shifted or archive was incomplete
+        CACHE_HIT="0"
+    fi
+fi
+
+if [ "${CACHE_HIT}" = "0" ]; then
+    /bin/rm -rf "${APT_CACHE_DIR}"/*.deb
+    /usr/bin/apt-get update -qq
+
+    if ! /usr/bin/apt-get ${APT_OPTS} install ${PACKAGES}; then
+        "${HOME}/services/email/SendEmail.sh" "INSTALLATION ERROR" "Failed to install package bundle: ${PACKAGES}" "ERROR"
+        /bin/rm -rf "${WORK_DIR}"
+        exit 1
+    fi
+
+    # Pack all downloaded .deb files (including resolved sub-dependencies) and push to private S3
+    if ls "${APT_CACHE_DIR}"/*.deb >/dev/null 2>&1; then
+        /bin/tar -czf "${LOCAL_TARBALL}" -C "${APT_CACHE_DIR}" .
+        if [ -x "${HOME}/providerscripts/datastore/PutToDatastore.sh" ]; then
+            "${HOME}/providerscripts/datastore/PutToDatastore.sh" "${CACHE_BUCKET}" "${REMOTE_KEY}" "${LOCAL_TARBALL}"
+        fi
+    fi
+fi
+
+# 5. Cleanup
+/bin/rm -rf "${WORK_DIR}" "${APT_CACHE_DIR}"/*.deb
+Use code with caution.
+
+How This Works in ADT
+
+1. Deterministic Cache Key (sha256sum):
+It combines BUILDOS, BUILDOSVERSION, system architecture (x86_64 / aarch64), and the sorted unique package list into a SHA-256 hash. Even if you reorder lines in your .list files, the cache key stays identical. As soon as you add or remove a package, a new hash is generated automatically.
+2. Private Bucket Integration:
+Because it calls ${HOME}/providerscripts/datastore/GetFromDatastore.sh and PutToDatastore.sh, it automatically inherits whatever private datastore credentials and tool (s3cmd, rclone, or s5cmd) ADT already initialized during server bootstrap. [1] (https://www.wintersys-initiatives.uk/Agile%20Deployment%20Toolkit/Development/AddingANewDatastoreProvider?googsrc=ai-uk)
+3. Zero Upstream Network Hits on Cache Hit:
+On a cache hit, it extracts all .deb files (both your requested packages and all their transitive dependencies) into /var/cache/apt/archives/ and runs apt-get --no-download install, completely bypassing apt-get update and remote Ubuntu/Debian mirrors.
+4. Self-Healing Fallback:
+If apt-get --no-download ever fails on a cached tarball (for instance, if a base OS image pre-installed a newer point-release library that conflicts with a cached .deb), it automatically falls back to CACHE_HIT="0", pulls fresh packages from upstream, and overwrites the stale S3 tarball.
+Note on ADT Datastore Argument Order: Depending on which ADT repository branch you are on (adt-webserver-scripts, adt-database-scripts, or adt-autoscaler-scripts), verify the parameter order in your local PutToDatastore.sh and GetFromDatastore.sh—some ADT branches expect <source_file> <bucket> <destination_key> rather than <bucket> <key> <file>.
+If you'd like to refine this further, let me know:
+• The exact parameter signature inside your branch's PutToDatastore.sh and GetFromDatastore.sh
+• Whether you need a cron/TTL mechanism to expire old .tar.gz bundles in S3 so servers periodically pick up upstream security patches
+I can adjust the script to match your exact datastore wrapper signature and add automatic cache expiration.
